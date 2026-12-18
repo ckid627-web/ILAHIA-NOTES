@@ -1,0 +1,96 @@
+export class ApiError extends Error {
+  constructor(message, { status, code } = {}) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export async function apiRequest(path, options = {}) {
+  const isFormData = options.body instanceof FormData;
+  let response;
+
+  try {
+    response = await fetch(`/api${path}`, {
+      credentials: 'include',
+      headers: {
+        ...(isFormData || !options.body ? {} : { 'Content-Type': 'application/json' }),
+        ...options.headers,
+      },
+      ...options,
+      body:
+        isFormData || !options.body || typeof options.body === 'string'
+          ? options.body
+          : JSON.stringify(options.body),
+    });
+  } catch {
+    throw new ApiError('Cannot reach the server. Check that the backend is running.');
+  }
+
+  if (response.status === 204) return null;
+
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new ApiError(data?.message || 'Request failed.', {
+      status: response.status,
+      code: data?.code,
+    });
+  }
+
+  return data;
+}
+
+export const api = {
+  // Auth
+  me: () => apiRequest('/auth/me'),
+  login: (payload) => apiRequest('/auth/login', { method: 'POST', body: payload }),
+  register: (payload) => apiRequest('/auth/register', { method: 'POST', body: payload }),
+  requestTeacher: (payload) =>
+    apiRequest('/auth/teacher-request', { method: 'POST', body: payload }),
+  logout: () => apiRequest('/auth/logout', { method: 'POST' }),
+
+  // Structure (read)
+  colleges: () => apiRequest('/structure/colleges'),
+  programmes: (collegeId) =>
+    apiRequest(`/structure/programmes${collegeId ? `?collegeId=${collegeId}` : ''}`),
+  semesters: (programmeId) =>
+    apiRequest(`/structure/semesters${programmeId ? `?programmeId=${programmeId}` : ''}`),
+  subjects: (semesterId) =>
+    apiRequest(`/structure/subjects${semesterId ? `?semesterId=${semesterId}` : ''}`),
+  modules: (subjectId) =>
+    apiRequest(`/structure/modules${subjectId ? `?subjectId=${subjectId}` : ''}`),
+  categories: () => apiRequest('/structure/categories'),
+
+  // Resources
+  resources: (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([key, val]) => {
+      if (val !== '' && val !== null && val !== undefined) qs.set(key, String(val));
+    });
+    const query = qs.toString();
+    return apiRequest(`/resources${query ? `?${query}` : ''}`);
+  },
+  resource: (id) => apiRequest(`/resources/${id}`),
+  previewUrl: (id) => `/api/resources/${id}/preview`,
+  downloadUrl: (id) => `/api/resources/${id}/download`,
+
+  // Teacher
+  teacherSubjects: () => apiRequest('/teacher/subjects'),
+  teacherUploads: () => apiRequest('/teacher/uploads'),
+  uploadPdf: (formData) => apiRequest('/teacher/uploads', { method: 'POST', body: formData }),
+  deleteOwnUpload: (id) => apiRequest(`/teacher/uploads/${id}`, { method: 'DELETE' }),
+
+  // Admin
+  adminTeachers: () => apiRequest('/admin/teachers'),
+  updateTeacherStatus: (id, payload) =>
+    apiRequest(`/admin/teachers/${id}/status`, { method: 'PATCH', body: payload }),
+  assignSubject: (payload) => apiRequest('/admin/assignments', { method: 'POST', body: payload }),
+  createCollege: (payload) => apiRequest('/admin/colleges', { method: 'POST', body: payload }),
+  createProgramme: (payload) => apiRequest('/admin/programmes', { method: 'POST', body: payload }),
+  createSemester: (payload) => apiRequest('/admin/semesters', { method: 'POST', body: payload }),
+  createSubject: (payload) => apiRequest('/admin/subjects', { method: 'POST', body: payload }),
+  createModule: (payload) => apiRequest('/admin/modules', { method: 'POST', body: payload }),
+  createCategory: (payload) => apiRequest('/admin/categories', { method: 'POST', body: payload }),
+  adminResources: () => apiRequest('/admin/resources'),
+  adminDeleteResource: (id) => apiRequest(`/admin/resources/${id}`, { method: 'DELETE' }),
+};

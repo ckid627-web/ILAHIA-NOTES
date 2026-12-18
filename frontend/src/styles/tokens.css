@@ -1,0 +1,77 @@
+:root {
+  /* Surfaces */
+  --bg-primary: #ffffff;
+  --bg-secondary: #f5f5f7;
+  --bg-tertiary: #ebebed;
+  --bg-glass: rgba(255, 255, 255, 0.82);
+  --bg-glass-subtle: rgba(245, 245, 247, 0.88);
+  --bg-inverse: #161617;
+  --bg-inverse-elevated: #1d1d1f;
+
+  /* Text */
+  --text-primary: #1d1d1f;
+  --text-secondary: #424245;
+  --text-muted: #6e6e73;
+  --text-disabled: #a1a1a6;
+  --text-inverse: #f5f5f7;
+  --text-inverse-muted: #a1a1a6;
+
+  /* Borders */
+  --border-hairline: #d2d2d7;
+  --border-subtle: #e5e5ea;
+  --border-control: #86868b;
+  --border-control-hover: #6e6e73;
+  --border-strong: #6e6e73;
+  --border-inverse: rgba(255, 255, 255, 0.24);
+
+  /* Brand & Interactive */
+  --accent-primary: #0071e3;
+  --accent-primary-hover: #0066cc;
+  --accent-primary-active: #0055b3;
+  --accent-link: #0066cc;
+  --accent-link-hover: #0055b3;
+  --accent-tint: #ebf3fc;
+  --focus-ring: rgba(0, 113, 227, 0.4);
+
+  /* Semantic Status */
+  --status-success-fg: #166534;
+  --status-success-bg: #ecfdf3;
+  --status-success-border: #bbf7d0;
+  --status-warning-fg: #92400e;
+  --status-warning-bg: #fffbeb;
+  --status-warning-border: #fde68a;
+  --status-danger-fg: #b42318;
+  --status-danger-bg: #fef3f2;
+  --status-danger-border: #fecdca;
+  --status-neutral-fg: #424245;
+  --status-neutral-bg: #f5f5f7;
+  --status-neutral-border: #d2d2d7;
+  --status-info-fg: #0055b3;
+  --status-info-bg: #ebf3fc;
+  --status-info-border: #c2ddfb;
+
+  /* Typography */
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-text: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+  /* Radius */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-full: 9999px;
+
+  /* Elevation */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.06);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.1);
+  --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.16);
+
+  /* Motion */
+  --ease-standard: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --duration-fast: 150ms;
+  --duration-base: 180ms;
+  --duration-panel: 240ms;
+}

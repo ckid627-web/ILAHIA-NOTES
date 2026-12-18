@@ -1,0 +1,76 @@
+import { useEffect, useState } from 'react';
+import { ArrowLeft, Download, FileText } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
+import { WorkspaceLayout } from '../components/layout/WorkspaceLayout';
+import { EmptyState } from '../components/ui/EmptyState';
+import { Badge } from '../components/ui/Badge';
+import { api } from '../services/api';
+
+export function ResourceDetailPage() {
+  const { id } = useParams();
+  const [resource, setResource] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    setLoading(true);
+    setError('');
+    api
+      .resource(id)
+      .then((data) => setResource(data.resource))
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false));
+  }, [id]);
+
+  return (
+    <WorkspaceLayout>
+      <div className="space-y-5">
+        <Link
+          to="/resources"
+          className="inline-flex items-center gap-1.5 text-[14px] font-medium text-[#0066CC] hover:underline"
+        >
+          <ArrowLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+          Library
+        </Link>
+
+        {loading ? (
+          <div className="py-16 text-center text-[14px] text-[#6E6E73]">Loading...</div>
+        ) : error || !resource ? (
+          <EmptyState icon={FileText} title={error || 'File not found'} />
+        ) : (
+          <div className="overflow-hidden rounded-[16px] border border-[#E5E5EA] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E5E5EA] px-6 py-4">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone="info">{resource.categoryName}</Badge>
+                  <span className="text-[12px] text-[#6E6E73]">
+                    {resource.programmeName} · {resource.semesterName} · {resource.subjectCode}
+                  </span>
+                </div>
+                <h1 className="mt-1.5 truncate text-[20px] font-semibold tracking-[-0.014em] text-[#1D1D1F]">
+                  {resource.title}
+                </h1>
+              </div>
+
+              <a
+                href={api.downloadUrl(resource.id)}
+                className="inline-flex h-9 items-center gap-2 rounded-full bg-[#0071E3] px-5 text-[14px] font-medium text-white transition-colors hover:bg-[#0066CC]"
+              >
+                <Download className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                Download
+              </a>
+            </div>
+
+            <div className="bg-[#F5F5F7]">
+              <iframe
+                title={resource.title}
+                src={api.previewUrl(resource.id)}
+                className="h-[75vh] w-full border-0"
+              />
+            </div>
+          </div>
+        )}
+      </div>
+    </WorkspaceLayout>
+  );
+}

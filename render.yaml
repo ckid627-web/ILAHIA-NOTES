@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: ktu-academic-hub-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1"
+      - key: DB_SSL
+        value: "true"
+      - key: SUPABASE_STORAGE_BUCKET
+        value: academic-pdfs
+      - key: MAX_PDF_MB
+        value: "20"
+      - key: BCRYPT_ROUNDS
+        value: "12"
+      - key: SESSION_TTL_HOURS
+        value: "24"
+      - key: FRONTEND_ORIGIN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
