@@ -26,7 +26,7 @@ export function Modal({ open, onClose, title, description, maxWidth = 'max-w-[52
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#161617]/42 p-4 backdrop-blur-[4px]"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#161617]/42 p-0 backdrop-blur-[4px] sm:items-center sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose?.();
       }}
@@ -37,7 +37,7 @@ export function Modal({ open, onClose, title, description, maxWidth = 'max-w-[52
         aria-modal="true"
         aria-labelledby={title ? 'modal-title' : undefined}
         tabIndex={-1}
-        className={`w-full ${maxWidth} rounded-[18px] bg-white p-6 shadow-[0_24px_60px_rgba(0,0,0,0.16)] focus:outline-none`}
+        className={`max-h-[90dvh] w-full ${maxWidth} overflow-y-auto rounded-t-[20px] bg-white p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-[0_24px_60px_rgba(0,0,0,0.16)] focus:outline-none sm:rounded-[18px] sm:pb-6`}
       >
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">

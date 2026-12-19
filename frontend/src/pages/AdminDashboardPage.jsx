@@ -939,7 +939,7 @@ export function AdminDashboardPage() {
             {/* STEP 3: Subjects */}
             {selectedSemesterId && !selectedSubjectId && (
               <div className="space-y-6">
-                <div className="security-band-bg grid grid-cols-3 divide-x divide-white/15 rounded-[16px] px-6 py-7 text-center text-[#F5F5F7]">
+                <div className="security-band-bg grid grid-cols-3 divide-x divide-white/15 rounded-[16px] px-3 py-5 text-center text-[#F5F5F7] sm:px-6 sm:py-7">
                   <div>
                     <p className="text-[30px] font-semibold leading-[1.08] tracking-[-0.03em] tabular-nums sm:text-[34px]">
                       {visibleSubjects.length}
@@ -1097,7 +1097,7 @@ export function AdminDashboardPage() {
             {/* STEP 4: Inside Subject — Exact mirror of Teacher Panel */}
             {selectedSubjectId && (
               <div className="space-y-8">
-                <div className="security-band-bg grid grid-cols-2 gap-y-5 divide-white/15 rounded-[16px] px-6 py-7 text-center text-[#F5F5F7] sm:grid-cols-4 sm:gap-y-0 sm:divide-x">
+                <div className="security-band-bg grid grid-cols-2 gap-y-5 divide-white/15 rounded-[16px] px-4 py-5 text-center text-[#F5F5F7] sm:grid-cols-4 sm:gap-y-0 sm:divide-x sm:px-6 sm:py-7">
                   {RESOURCE_TABS.map((t) => (
                     <div key={t.key}>
                       <p className="text-[30px] font-semibold leading-[1.08] tracking-[-0.03em] tabular-nums sm:text-[34px]">
@@ -1113,13 +1113,13 @@ export function AdminDashboardPage() {
                 {/* Files: Notes / Question Papers / Syllabus / Timetable */}
                 <section className="space-y-5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="inline-flex max-w-full flex-wrap gap-1 rounded-full bg-[#EBEBED] p-1">
+                    <div className="no-scrollbar inline-flex max-w-full flex-nowrap gap-1 overflow-x-auto rounded-full bg-[#EBEBED] p-1 sm:flex-wrap">
                       {RESOURCE_TABS.map((t) => (
                         <button
                           key={t.key}
                           type="button"
                           onClick={() => setSubjectFileTab(t.key)}
-                          className={`rounded-full px-4 py-1.5 text-[13px] font-medium tracking-[-0.01em] whitespace-nowrap transition-all ${
+                          className={`shrink-0 rounded-full px-4 py-1.5 text-[13px] font-medium tracking-[-0.01em] whitespace-nowrap transition-all ${
                             subjectFileTab === t.key
                               ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
                               : 'text-[#6E6E73] hover:text-[#1D1D1F]'
@@ -1149,7 +1149,7 @@ export function AdminDashboardPage() {
                       {displayedSubjectFiles.map((item) => (
                         <div
                           key={item.id}
-                          className="flex items-center justify-between gap-4 rounded-[16px] border border-[#E5E5EA] bg-white px-6 py-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
+                          className="flex flex-col gap-3 rounded-[16px] border border-[#E5E5EA] bg-white px-5 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6 sm:py-5"
                         >
                           <div className="min-w-0 flex-1">
                             <Link
@@ -1163,11 +1163,11 @@ export function AdminDashboardPage() {
                               {item.uploaderName} · {formatBytes(item.fileSizeBytes)}
                             </p>
                           </div>
-                          <div className="flex shrink-0 items-center gap-1">
+                          <div className="flex shrink-0 items-center justify-end gap-1">
                             <a
                               href={api.downloadUrl(item.id)}
                               aria-label={`Download ${item.title}`}
-                              className="flex h-8 w-8 items-center justify-center rounded-full text-[#0066CC] hover:bg-[#EBF3FC]"
+                              className="flex h-9 w-9 items-center justify-center rounded-full text-[#0066CC] hover:bg-[#EBF3FC] sm:h-8 sm:w-8"
                             >
                               <Download className="h-4 w-4" strokeWidth={1.75} />
                             </a>
@@ -1175,7 +1175,7 @@ export function AdminDashboardPage() {
                               type="button"
                               aria-label={`Edit ${item.title}`}
                               onClick={() => openEdit(item)}
-                              className="flex h-8 w-8 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F]"
+                              className="flex h-9 w-9 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F] sm:h-8 sm:w-8"
                             >
                               <Pencil className="h-4 w-4" strokeWidth={1.75} />
                             </button>
@@ -1189,7 +1189,7 @@ export function AdminDashboardPage() {
                                   label: item.title,
                                 })
                               }
-                              className="flex h-8 w-8 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#FEF3F2] hover:text-[#B42318]"
+                              className="flex h-9 w-9 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#FEF3F2] hover:text-[#B42318] sm:h-8 sm:w-8"
                             >
                               <Trash2 className="h-4 w-4" strokeWidth={1.75} />
                             </button>
@@ -1477,13 +1477,13 @@ export function AdminDashboardPage() {
           /* Uploads Tab */
           <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="inline-flex max-w-full flex-wrap gap-1 rounded-full bg-[#EBEBED] p-1">
+              <div className="no-scrollbar inline-flex max-w-full flex-nowrap gap-1 overflow-x-auto rounded-full bg-[#EBEBED] p-1 sm:flex-wrap">
                 {[{ key: 'all', label: 'All' }, ...RESOURCE_TABS].map((f) => (
                   <button
                     key={f.key}
                     type="button"
                     onClick={() => setUploadsFilter(f.key)}
-                    className={`rounded-full px-4 py-1.5 text-[13px] font-medium tracking-[-0.01em] whitespace-nowrap transition-all ${
+                    className={`shrink-0 rounded-full px-4 py-1.5 text-[13px] font-medium tracking-[-0.01em] whitespace-nowrap transition-all ${
                       uploadsFilter === f.key
                         ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
                         : 'text-[#6E6E73] hover:text-[#1D1D1F]'
@@ -1505,7 +1505,7 @@ export function AdminDashboardPage() {
                   placeholder="Search uploads"
                   value={uploadQuery}
                   onChange={(e) => setUploadQuery(e.target.value)}
-                  className="h-[38px] w-full rounded-full border border-[#86868B] bg-white pr-4 pl-10 text-[14px] text-[#1D1D1F] placeholder:text-[#6E6E73] focus:border-[#0071E3] focus:outline-none focus:ring-[3px] focus:ring-[#0071E3]/20"
+                  className="h-[42px] w-full rounded-full border border-[#86868B] bg-white pr-4 pl-10 text-[16px] text-[#1D1D1F] placeholder:text-[#6E6E73] focus:border-[#0071E3] focus:outline-none focus:ring-[3px] focus:ring-[#0071E3]/20 sm:h-[38px] sm:text-[14px]"
                 />
               </div>
             </div>
@@ -1527,7 +1527,7 @@ export function AdminDashboardPage() {
                 {filteredResources.map((item) => (
                   <div
                     key={item.id}
-                    className="flex items-center justify-between gap-4 rounded-[16px] border border-[#E5E5EA] bg-white px-6 py-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
+                    className="flex flex-col gap-3 rounded-[16px] border border-[#E5E5EA] bg-white px-5 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6 sm:py-5"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -1546,11 +1546,11 @@ export function AdminDashboardPage() {
                         {item.subjectCode} · {item.uploaderName}
                       </p>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1">
+                    <div className="flex shrink-0 items-center justify-end gap-1">
                       <a
                         href={api.downloadUrl(item.id)}
                         aria-label={`Download ${item.title}`}
-                        className="flex h-8 w-8 items-center justify-center rounded-full text-[#0066CC] hover:bg-[#EBF3FC]"
+                        className="flex h-9 w-9 items-center justify-center rounded-full text-[#0066CC] hover:bg-[#EBF3FC] sm:h-8 sm:w-8"
                       >
                         <Download className="h-4 w-4" strokeWidth={1.75} />
                       </a>
@@ -1558,7 +1558,7 @@ export function AdminDashboardPage() {
                         type="button"
                         aria-label={`Edit ${item.title}`}
                         onClick={() => openEdit(item)}
-                        className="flex h-8 w-8 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F]"
+                        className="flex h-9 w-9 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F] sm:h-8 sm:w-8"
                       >
                         <Pencil className="h-4 w-4" strokeWidth={1.75} />
                       </button>
@@ -1568,7 +1568,7 @@ export function AdminDashboardPage() {
                         onClick={() =>
                           setDeleteTarget({ type: 'resource', id: item.id, label: item.title })
                         }
-                        className="flex h-8 w-8 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#FEF3F2] hover:text-[#B42318]"
+                        className="flex h-9 w-9 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#FEF3F2] hover:text-[#B42318] sm:h-8 sm:w-8"
                       >
                         <Trash2 className="h-4 w-4" strokeWidth={1.75} />
                       </button>

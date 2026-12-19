@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Download, FileText } from 'lucide-react';
+import { ArrowLeft, Download, ExternalLink, FileText } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { WorkspaceLayout } from '../components/layout/WorkspaceLayout';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -39,7 +39,7 @@ export function ResourceDetailPage() {
           <EmptyState icon={FileText} title={error || 'File not found'} />
         ) : (
           <div className="overflow-hidden rounded-[16px] border border-[#E5E5EA] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E5E5EA] px-6 py-5">
+            <div className="flex flex-col gap-4 border-b border-[#E5E5EA] px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-5">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge tone="info">{resource.categoryName}</Badge>
@@ -47,25 +47,36 @@ export function ResourceDetailPage() {
                     {resource.programmeName} · {resource.semesterName} · {resource.subjectCode}
                   </span>
                 </div>
-                <h1 className="mt-2 truncate text-[22px] font-semibold leading-[1.2] tracking-[-0.022em] text-[#1D1D1F]">
+                <h1 className="mt-2 truncate text-[20px] font-semibold leading-[1.2] tracking-[-0.022em] text-[#1D1D1F] sm:text-[22px]">
                   {resource.title}
                 </h1>
               </div>
 
-              <a
-                href={api.downloadUrl(resource.id)}
-                className="inline-flex h-9 items-center gap-2 rounded-full bg-[#0071E3] px-5 text-[14px] font-medium text-white transition-colors hover:bg-[#0066CC]"
-              >
-                <Download className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                Download
-              </a>
+              <div className="flex shrink-0 items-center gap-2">
+                <a
+                  href={api.previewUrl(resource.id)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full border border-[#D2D2D7] bg-white px-4 text-[14px] font-medium text-[#1D1D1F] transition-colors hover:bg-[#F5F5F7] sm:h-9 sm:flex-none"
+                >
+                  <ExternalLink className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  Open PDF
+                </a>
+                <a
+                  href={api.downloadUrl(resource.id)}
+                  className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full bg-[#0071E3] px-5 text-[14px] font-medium text-white transition-colors hover:bg-[#0066CC] sm:h-9 sm:flex-none"
+                >
+                  <Download className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  Download
+                </a>
+              </div>
             </div>
 
             <div className="bg-[#F5F5F7]">
               <iframe
                 title={resource.title}
                 src={api.previewUrl(resource.id)}
-                className="h-[75vh] w-full border-0"
+                className="h-[66dvh] w-full border-0 sm:h-[75vh]"
               />
             </div>
           </div>

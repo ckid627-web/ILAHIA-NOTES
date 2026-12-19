@@ -40,8 +40,8 @@ export function Input({
           aria-invalid={error ? 'true' : undefined}
           aria-describedby={describedBy}
           className={[
-            'w-full rounded-[10px] border bg-white px-3.5 text-[15px] text-[#1D1D1F] placeholder:text-[#6E6E73] transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-[3px]',
-            compact ? 'h-[38px] text-[14px]' : 'h-[42px]',
+            'w-full rounded-[10px] border bg-white px-3.5 text-[#1D1D1F] placeholder:text-[#6E6E73] transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-[3px]',
+            compact ? 'h-[40px] text-[16px] sm:h-[38px] sm:text-[14px]' : 'h-[44px] text-[16px] sm:h-[42px] sm:text-[15px]',
             isPassword ? 'pr-11' : '',
             error
               ? 'border-[#B42318] focus:border-[#B42318] focus:ring-[#B42318]/15'
@@ -109,7 +109,7 @@ export function Select({
         aria-describedby={error ? errorId : helperText ? helperId : undefined}
         className={[
           'w-full rounded-[10px] border bg-white px-3 text-[#1D1D1F] transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-[3px] disabled:cursor-not-allowed disabled:bg-[#F5F5F7] disabled:text-[#6E6E73]',
-          compact ? 'h-[38px] text-[14px]' : 'h-[42px] text-[15px]',
+          compact ? 'h-[40px] text-[16px] sm:h-[38px] sm:text-[14px]' : 'h-[44px] text-[16px] sm:h-[42px] sm:text-[15px]',
           error
             ? 'border-[#B42318] focus:border-[#B42318] focus:ring-[#B42318]/15'
             : 'border-[#86868B] hover:border-[#6E6E73] focus:border-[#0071E3] focus:ring-[#0071E3]/20',
@@ -162,7 +162,7 @@ export function Textarea({
         aria-invalid={error ? 'true' : undefined}
         aria-describedby={error ? errorId : helperText ? helperId : undefined}
         className={[
-          'w-full rounded-[10px] border bg-white px-3.5 py-2.5 text-[15px] leading-relaxed text-[#1D1D1F] placeholder:text-[#6E6E73] transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-[3px]',
+          'w-full rounded-[10px] border bg-white px-3.5 py-2.5 text-[16px] leading-relaxed text-[#1D1D1F] placeholder:text-[#6E6E73] transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-[3px] sm:text-[15px]',
           error
             ? 'border-[#B42318] focus:border-[#B42318] focus:ring-[#B42318]/15'
             : 'border-[#86868B] hover:border-[#6E6E73] focus:border-[#0071E3] focus:ring-[#0071E3]/20',

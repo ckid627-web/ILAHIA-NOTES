@@ -325,7 +325,7 @@ export function ResourcesPage() {
                 value={draftQuery}
                 onChange={(e) => setDraftQuery(e.target.value)}
                 placeholder={`Search ${activeTabLabel.toLowerCase()}`}
-                className="h-[38px] w-full rounded-full border border-[#86868B] bg-white pr-9 pl-10 text-[14px] text-[#1D1D1F] placeholder:text-[#6E6E73] transition-colors hover:border-[#6E6E73] focus:border-[#0071E3] focus:outline-none focus:ring-[3px] focus:ring-[#0071E3]/20"
+                className="h-[42px] w-full rounded-full border border-[#86868B] bg-white pr-9 pl-10 text-[16px] text-[#1D1D1F] placeholder:text-[#6E6E73] transition-colors hover:border-[#6E6E73] focus:border-[#0071E3] focus:outline-none focus:ring-[3px] focus:ring-[#0071E3]/20 sm:h-[38px] sm:text-[14px]"
               />
               {(draftQuery || searchQuery) && (
                 <button
@@ -415,14 +415,14 @@ export function ResourcesPage() {
           <div className="space-y-5">
             {selectedSubjectId && tab === 'notes' && modules.length > 0 && (
               <div
-                className="flex flex-wrap items-center gap-2"
+                className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0"
                 role="group"
                 aria-label="Filter by module"
               >
                 <button
                   type="button"
                   onClick={() => updateParams({ module: '', page: '' })}
-                  className={`h-8 rounded-full px-4 text-[13px] font-medium transition-colors ${
+                  className={`h-9 shrink-0 rounded-full px-4 text-[13px] font-medium whitespace-nowrap transition-colors sm:h-8 ${
                     !selectedModuleId
                       ? 'bg-[#1D1D1F] text-white'
                       : 'border border-[#D2D2D7] bg-white text-[#424245] hover:border-[#86868B] hover:text-[#1D1D1F]'
@@ -437,7 +437,7 @@ export function ResourcesPage() {
                       key={m.id}
                       type="button"
                       onClick={() => updateParams({ module: active ? '' : m.id, page: '' })}
-                      className={`h-8 rounded-full px-4 text-[13px] font-medium transition-colors ${
+                      className={`h-9 shrink-0 rounded-full px-4 text-[13px] font-medium whitespace-nowrap transition-colors sm:h-8 ${
                         active
                           ? 'bg-[#0071E3] text-white'
                           : 'border border-[#D2D2D7] bg-white text-[#424245] hover:border-[#86868B] hover:text-[#1D1D1F]'
@@ -481,7 +481,7 @@ export function ResourcesPage() {
                   {items.map((item) => (
                     <div
                       key={item.id}
-                      className="flex items-center justify-between gap-4 rounded-[16px] border border-[#E5E5EA] bg-white p-6 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-colors hover:border-[#D2D2D7]"
+                      className="flex flex-col gap-3 rounded-[16px] border border-[#E5E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-colors hover:border-[#D2D2D7] sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:p-6"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
@@ -492,7 +492,7 @@ export function ResourcesPage() {
                         </div>
                         <Link
                           to={`/resources/${item.id}`}
-                          className="mt-3 block truncate text-[17px] font-semibold leading-[1.28] tracking-[-0.016em] text-[#1D1D1F] hover:text-[#0066CC]"
+                          className="mt-2.5 block truncate text-[16px] font-semibold leading-[1.28] tracking-[-0.016em] text-[#1D1D1F] hover:text-[#0066CC] sm:mt-3 sm:text-[17px]"
                         >
                           {item.title}
                         </Link>
@@ -502,14 +502,14 @@ export function ResourcesPage() {
                           {item.academicYear ? ` · ${item.academicYear}` : ''}
                         </p>
                       </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <Button to={`/resources/${item.id}`} variant="outline" size="sm">
+                      <div className="flex shrink-0 items-center justify-end gap-2">
+                        <Button to={`/resources/${item.id}`} variant="outline" size="sm" className="h-9 flex-1 sm:h-8 sm:flex-none">
                           Preview
                         </Button>
                         <a
                           href={api.downloadUrl(item.id)}
                           aria-label={`Download ${item.title}`}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#0071E3] text-white transition-colors hover:bg-[#0066CC]"
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#0071E3] text-white transition-colors hover:bg-[#0066CC] sm:h-8 sm:w-8"
                         >
                           <Download className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                         </a>
@@ -596,6 +596,9 @@ export function ResourcesPage() {
                       onMouseEnter={() => {
                         api.semesters(prog.id, activeCategoryId || undefined).catch(() => {});
                       }}
+                      onTouchStart={() => {
+                        api.semesters(prog.id, activeCategoryId || undefined).catch(() => {});
+                      }}
                       onClick={() =>
                         updateParams({
                           scheme: prog.regulation,
@@ -650,6 +653,9 @@ export function ResourcesPage() {
                     onMouseEnter={() => {
                       api.subjects(sem.id, activeCategoryId || undefined).catch(() => {});
                     }}
+                    onTouchStart={() => {
+                      api.subjects(sem.id, activeCategoryId || undefined).catch(() => {});
+                    }}
                     onClick={() => updateParams({ sem: sem.id, subject: '', module: '', page: '' })}
                     className="group flex items-center justify-between gap-4 rounded-[16px] border border-[#E5E5EA] bg-white px-6 py-5 text-left shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-all hover:border-[#0071E3] hover:shadow-[0_4px_14px_rgba(0,0,0,0.06)]"
                   >
@@ -681,7 +687,7 @@ export function ResourcesPage() {
         ) : (
           /* STEP 3: Subjects (Calm dark summary strip + 2-col cards, Image 4 layout + DESIGN.MD) */
           <div className="space-y-6">
-            <div className="security-band-bg grid grid-cols-3 divide-x divide-white/15 rounded-[16px] px-6 py-7 text-center text-[#F5F5F7]">
+            <div className="security-band-bg grid grid-cols-3 divide-x divide-white/15 rounded-[16px] px-3 py-5 text-center text-[#F5F5F7] sm:px-6 sm:py-7">
               <div>
                 <p className="text-[30px] font-semibold leading-[1.08] tracking-[-0.03em] tabular-nums sm:text-[34px]">
                   {subjects.length}
@@ -738,6 +744,16 @@ export function ResourcesPage() {
                         key={sub.id}
                         type="button"
                         onMouseEnter={() => {
+                          api.modules(sub.id).catch(() => {});
+                          api
+                            .resources({
+                              subjectId: sub.id,
+                              categoryId: activeCategoryId || '',
+                              page: 1,
+                            })
+                            .catch(() => {});
+                        }}
+                        onTouchStart={() => {
                           api.modules(sub.id).catch(() => {});
                           api
                             .resources({

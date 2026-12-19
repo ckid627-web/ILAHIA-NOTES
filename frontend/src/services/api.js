@@ -5,12 +5,44 @@ export class ApiError extends Error {
   }
 }
 
-// Lightweight in-memory SWR cache + in-flight request deduplication
+// Persistent SWR cache (memory + sessionStorage) + in-flight request deduplication
+const CACHE_STORAGE_KEY = 'ilahia_notes_swr_v1';
 const responseCache = new Map();
 const inFlight = new Map();
 
-const STRUCTURE_TTL_MS = 60_000;
-const RESOURCES_TTL_MS = 25_000;
+const STRUCTURE_TTL_MS = 180_000;
+const RESOURCES_TTL_MS = 60_000;
+const MAX_PERSISTED_ENTRIES = 60;
+
+// Hydrate cache immediately on load so mobile reloads render cached data with zero flash
+try {
+  const raw = window.sessionStorage.getItem(CACHE_STORAGE_KEY);
+  if (raw) {
+    const parsed = JSON.parse(raw);
+    const now = Date.now();
+    for (const [key, entry] of Object.entries(parsed)) {
+      if (entry && now - entry.at < 30 * 60_000) {
+        responseCache.set(key, entry);
+      }
+    }
+  }
+} catch {
+  // Ignore storage restrictions (private browsing / quota)
+}
+
+let persistTimer = null;
+function schedulePersist() {
+  if (persistTimer) return;
+  persistTimer = window.setTimeout(() => {
+    persistTimer = null;
+    try {
+      const entries = [...responseCache.entries()].slice(-MAX_PERSISTED_ENTRIES);
+      window.sessionStorage.setItem(CACHE_STORAGE_KEY, JSON.stringify(Object.fromEntries(entries)));
+    } catch {
+      // Ignore quota errors
+    }
+  }, 120);
+}
 
 export function getCached(path) {
   const entry = responseCache.get(path);
@@ -20,6 +52,11 @@ export function getCached(path) {
 export function clearCache(prefixes = []) {
   if (prefixes.length === 0) {
     responseCache.clear();
+    try {
+      window.sessionStorage.removeItem(CACHE_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
     return;
   }
   for (const key of responseCache.keys()) {
@@ -27,6 +64,7 @@ export function clearCache(prefixes = []) {
       responseCache.delete(key);
     }
   }
+  schedulePersist();
 }
 
 export async function apiRequest(path, options = {}) {
@@ -85,6 +123,7 @@ async function cachedGet(path, ttlMs = STRUCTURE_TTL_MS, { force = false } = {})
   const promise = apiRequest(path)
     .then((data) => {
       responseCache.set(path, { data, at: Date.now() });
+      schedulePersist();
       return data;
     })
     .finally(() => {

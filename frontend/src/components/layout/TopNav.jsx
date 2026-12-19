@@ -119,17 +119,42 @@ export function TopNav({ minimal = false }) {
               onClick={() => setMobileOpen((prev) => !prev)}
               aria-expanded={mobileOpen}
               aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
-              className="flex h-8 w-8 items-center justify-center rounded-full text-[#1D1D1F] hover:bg-[#EBEBED] lg:hidden"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-[#1D1D1F] hover:bg-[#EBEBED] lg:hidden"
             >
               {mobileOpen ? (
-                <X className="h-4 w-4" strokeWidth={1.75} />
+                <X className="h-[18px] w-[18px]" strokeWidth={1.75} />
               ) : (
-                <Menu className="h-4 w-4" strokeWidth={1.75} />
+                <Menu className="h-[18px] w-[18px]" strokeWidth={1.75} />
               )}
             </button>
           </>
         )}
       </div>
+
+      {/* Mobile one-tap swipeable tab bar (Notes · Question Papers · Syllabus · Timetable) */}
+      {!minimal && user && !mobileOpen && (
+        <nav
+          aria-label="Mobile quick tabs"
+          className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-black/[0.06] px-4 py-2 lg:hidden"
+        >
+          {RESOURCE_TABS.map((t) => {
+            const isActive = onLibrary && activeTab === t.key;
+            return (
+              <Link
+                key={t.key}
+                to={buildModeUrl(t.key)}
+                className={`shrink-0 rounded-full px-3.5 py-1.5 text-[13px] font-semibold tracking-[-0.012em] whitespace-nowrap transition-colors ${
+                  isActive
+                    ? 'bg-[#EBF3FC] text-[#0055B3]'
+                    : 'bg-white/70 text-[#424245] active:bg-[#EBEBED]'
+                }`}
+              >
+                {t.label}
+              </Link>
+            );
+          })}
+        </nav>
+      )}
 
       {!minimal && user && mobileOpen && (
         <div className="border-t border-[#E5E5EA] bg-white px-5 py-3.5 lg:hidden">
