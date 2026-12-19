@@ -17,21 +17,39 @@ router.get('/colleges', async (_req, res, next) => {
 router.get('/programmes', async (req, res, next) => {
   try {
     const collegeId = req.query.collegeId ? Number(req.query.collegeId) : null;
-    const { rows } = collegeId
-      ? await pool.query(
-          `SELECT p.id, p.college_id AS "collegeId", c.name AS "collegeName", p.name, p.regulation
-           FROM programmes p
-           INNER JOIN colleges c ON c.id = p.college_id
-           WHERE p.college_id = $1
-           ORDER BY p.regulation DESC, p.name ASC`,
-          [collegeId]
-        )
-      : await pool.query(
-          `SELECT p.id, p.college_id AS "collegeId", c.name AS "collegeName", p.name, p.regulation
-           FROM programmes p
-           INNER JOIN colleges c ON c.id = p.college_id
-           ORDER BY p.regulation DESC, p.name ASC`
-        );
+    const categoryId = req.query.categoryId ? Number(req.query.categoryId) : null;
+
+    const params = [];
+    const countJoinConds = [`r.status = 'active'`];
+    if (categoryId) {
+      params.push(categoryId);
+      countJoinConds.push(`r.category_id = $${params.length}`);
+    }
+
+    let whereSql = '';
+    if (collegeId) {
+      params.push(collegeId);
+      whereSql = `WHERE p.college_id = $${params.length}`;
+    }
+
+    const { rows } = await pool.query(
+      `SELECT
+         p.id,
+         p.college_id AS "collegeId",
+         c.name AS "collegeName",
+         p.name,
+         p.regulation,
+         COUNT(r.id)::int AS "fileCount"
+       FROM programmes p
+       INNER JOIN colleges c ON c.id = p.college_id
+       LEFT JOIN semesters sem ON sem.programme_id = p.id
+       LEFT JOIN subjects sub ON sub.semester_id = sem.id
+       LEFT JOIN resources r ON r.subject_id = sub.id AND ${countJoinConds.join(' AND ')}
+       ${whereSql}
+       GROUP BY p.id, c.name
+       ORDER BY p.regulation DESC, p.id ASC`,
+      params
+    );
     res.json({ items: rows });
   } catch (err) {
     next(err);
@@ -41,23 +59,40 @@ router.get('/programmes', async (req, res, next) => {
 router.get('/semesters', async (req, res, next) => {
   try {
     const programmeId = req.query.programmeId ? Number(req.query.programmeId) : null;
-    const { rows } = programmeId
-      ? await pool.query(
-          `SELECT s.id, s.programme_id AS "programmeId", s.semester_number AS "semesterNumber", s.name,
-                  p.name AS "programmeName", p.regulation
-           FROM semesters s
-           INNER JOIN programmes p ON p.id = s.programme_id
-           WHERE s.programme_id = $1
-           ORDER BY s.semester_number ASC`,
-          [programmeId]
-        )
-      : await pool.query(
-          `SELECT s.id, s.programme_id AS "programmeId", s.semester_number AS "semesterNumber", s.name,
-                  p.name AS "programmeName", p.regulation
-           FROM semesters s
-           INNER JOIN programmes p ON p.id = s.programme_id
-           ORDER BY p.name ASC, s.semester_number ASC`
-        );
+    const categoryId = req.query.categoryId ? Number(req.query.categoryId) : null;
+
+    const params = [];
+    const countJoinConds = [`r.status = 'active'`];
+    if (categoryId) {
+      params.push(categoryId);
+      countJoinConds.push(`r.category_id = $${params.length}`);
+    }
+
+    let whereSql = '';
+    if (programmeId) {
+      params.push(programmeId);
+      whereSql = `WHERE s.programme_id = $${params.length}`;
+    }
+
+    const { rows } = await pool.query(
+      `SELECT
+         s.id,
+         s.programme_id AS "programmeId",
+         s.semester_number AS "semesterNumber",
+         s.name,
+         p.name AS "programmeName",
+         p.regulation,
+         COUNT(DISTINCT sub.id)::int AS "subjectCount",
+         COUNT(r.id)::int AS "fileCount"
+       FROM semesters s
+       INNER JOIN programmes p ON p.id = s.programme_id
+       LEFT JOIN subjects sub ON sub.semester_id = s.id
+       LEFT JOIN resources r ON r.subject_id = sub.id AND ${countJoinConds.join(' AND ')}
+       ${whereSql}
+       GROUP BY s.id, p.name, p.regulation
+       ORDER BY p.name ASC, s.semester_number ASC`,
+      params
+    );
     res.json({ items: rows });
   } catch (err) {
     next(err);
@@ -67,27 +102,42 @@ router.get('/semesters', async (req, res, next) => {
 router.get('/subjects', async (req, res, next) => {
   try {
     const semesterId = req.query.semesterId ? Number(req.query.semesterId) : null;
-    const { rows } = semesterId
-      ? await pool.query(
-          `SELECT sub.id, sub.semester_id AS "semesterId", sub.code, sub.name,
-                  sem.semester_number AS "semesterNumber", sem.name AS "semesterName",
-                  p.id AS "programmeId", p.name AS "programmeName", p.regulation
-           FROM subjects sub
-           INNER JOIN semesters sem ON sem.id = sub.semester_id
-           INNER JOIN programmes p ON p.id = sem.programme_id
-           WHERE sub.semester_id = $1
-           ORDER BY sub.code ASC`,
-          [semesterId]
-        )
-      : await pool.query(
-          `SELECT sub.id, sub.semester_id AS "semesterId", sub.code, sub.name,
-                  sem.semester_number AS "semesterNumber", sem.name AS "semesterName",
-                  p.id AS "programmeId", p.name AS "programmeName", p.regulation
-           FROM subjects sub
-           INNER JOIN semesters sem ON sem.id = sub.semester_id
-           INNER JOIN programmes p ON p.id = sem.programme_id
-           ORDER BY p.name ASC, sem.semester_number ASC, sub.code ASC`
-        );
+    const categoryId = req.query.categoryId ? Number(req.query.categoryId) : null;
+
+    const params = [];
+    const countJoinConds = [`r.status = 'active'`];
+    if (categoryId) {
+      params.push(categoryId);
+      countJoinConds.push(`r.category_id = $${params.length}`);
+    }
+
+    let whereSql = '';
+    if (semesterId) {
+      params.push(semesterId);
+      whereSql = `WHERE sub.semester_id = $${params.length}`;
+    }
+
+    const { rows } = await pool.query(
+      `SELECT
+         sub.id,
+         sub.semester_id AS "semesterId",
+         sub.code,
+         sub.name,
+         sem.semester_number AS "semesterNumber",
+         sem.name AS "semesterName",
+         p.id AS "programmeId",
+         p.name AS "programmeName",
+         p.regulation,
+         COUNT(r.id)::int AS "fileCount"
+       FROM subjects sub
+       INNER JOIN semesters sem ON sem.id = sub.semester_id
+       INNER JOIN programmes p ON p.id = sem.programme_id
+       LEFT JOIN resources r ON r.subject_id = sub.id AND ${countJoinConds.join(' AND ')}
+       ${whereSql}
+       GROUP BY sub.id, sem.semester_number, sem.name, p.id, p.name, p.regulation
+       ORDER BY p.name ASC, sem.semester_number ASC, sub.code ASC`,
+      params
+    );
     res.json({ items: rows });
   } catch (err) {
     next(err);

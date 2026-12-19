@@ -1,15 +1,25 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
+  Activity,
+  ArrowLeft,
+  Brain,
+  Building,
   ChevronRight,
+  Cog,
+  Cpu,
   Download,
   FileText,
   FolderOpen,
   GraduationCap,
+  Laptop,
   Layers,
   Search,
   SearchX,
+  Sprout,
+  Utensils,
   X,
+  Zap,
 } from 'lucide-react';
 import { WorkspaceLayout } from '../components/layout/WorkspaceLayout';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -20,6 +30,50 @@ import { SkeletonCard } from '../components/ui/Skeleton';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 
+// Visual metadata only (labels & icons for known branch codes; all records come from DB)
+const BRANCH_META = {
+  CSE: { full: 'Computer Science and Engineering', icon: Laptop, bg: 'bg-[#0071E3]' },
+  ECE: { full: 'Electronics and Communication Engineering', icon: Cpu, bg: 'bg-[#0E7490]' },
+  EEE: { full: 'Electrical and Electronics Engineering', icon: Zap, bg: 'bg-[#B45309]' },
+  ME: { full: 'Mechanical Engineering', icon: Cog, bg: 'bg-[#4F46E5]' },
+  CE: { full: 'Civil Engineering', icon: Building, bg: 'bg-[#B42318]' },
+  BME: { full: 'Biomedical Engineering', icon: Activity, bg: 'bg-[#7E3AF2]' },
+  FT: { full: 'Food Technology', icon: Utensils, bg: 'bg-[#15803D]' },
+  AGRI: { full: 'Agricultural Engineering', icon: Sprout, bg: 'bg-[#166534]' },
+  'AI & DS': { full: 'Artificial Intelligence and Data Science', icon: Brain, bg: 'bg-[#4338CA]' },
+};
+
+const SEM_SUBTITLES = {
+  1: 'First year · Part 1',
+  2: 'First year · Part 2',
+  3: 'Second year · Part 1',
+  4: 'Second year · Part 2',
+  5: 'Third year · Part 1',
+  6: 'Third year · Part 2',
+  7: 'Fourth year · Part 1',
+  8: 'Fourth year · Part 2',
+};
+
+const SUBJECT_BADGE_COLORS = [
+  'bg-[#0071E3]',
+  'bg-[#0E7490]',
+  'bg-[#15803D]',
+  'bg-[#7E3AF2]',
+  'bg-[#B42318]',
+  'bg-[#B45309]',
+];
+
+const SEM_BADGE_COLORS = [
+  'bg-[#0055B3]',
+  'bg-[#0E7490]',
+  'bg-[#0066CC]',
+  'bg-[#1D1D1F]',
+  'bg-[#0071E3]',
+  'bg-[#0E7490]',
+  'bg-[#4F46E5]',
+  'bg-[#161617]',
+];
+
 function formatBytes(bytes) {
   const n = Number(bytes);
   if (!Number.isFinite(n) || n <= 0) return '';
@@ -27,24 +81,29 @@ function formatBytes(bytes) {
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function fileCountLabel(count) {
+  const n = Number(count || 0);
+  return `${n} ${n === 1 ? 'file' : 'files'}`;
+}
+
 export function ResourcesPage() {
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
+  const tab = searchParams.get('tab') === 'qp' ? 'qp' : 'notes';
   const selectedScheme = searchParams.get('scheme') || '';
   const selectedProgrammeId = searchParams.get('class') || '';
   const selectedSemesterId = searchParams.get('sem') || '';
   const selectedSubjectId = searchParams.get('subject') || '';
-  const selectedCategoryId = searchParams.get('type') || '';
   const selectedModuleId = searchParams.get('module') || '';
   const searchQuery = searchParams.get('q') || '';
   const page = Math.max(1, Number.parseInt(searchParams.get('page') || '1', 10) || 1);
 
+  const [categories, setCategories] = useState([]);
   const [programmes, setProgrammes] = useState([]);
   const [semesters, setSemesters] = useState([]);
   const [subjects, setSubjects] = useState([]);
   const [modules, setModules] = useState([]);
-  const [categories, setCategories] = useState([]);
 
   const [items, setItems] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, pageSize: 12, total: 0, totalPages: 1 });
@@ -54,24 +113,49 @@ export function ResourcesPage() {
   const [error, setError] = useState('');
 
   const [draftQuery, setDraftQuery] = useState(searchQuery);
-
   useEffect(() => {
     setDraftQuery(searchQuery);
   }, [searchQuery]);
 
-  // Initial load: all classes/programmes + resource categories
+  // Load categories once to resolve the active top tab ("Notes" or "Question Papers")
   useEffect(() => {
     let active = true;
-    setLoadingInit(true);
-    Promise.all([api.programmes(), api.categories()])
-      .then(([progData, catData]) => {
-        if (!active) return;
-        setProgrammes(progData.items || []);
-        setCategories(catData.items || []);
+    api
+      .categories()
+      .then((d) => {
+        if (active) setCategories(d.items || []);
       })
       .catch((err) => {
-        if (!active) return;
-        setError(err.message);
+        if (active) setError(err.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const activeCategory = useMemo(() => {
+    if (categories.length === 0) return null;
+    if (tab === 'qp') {
+      return categories.find((c) => /question|pyq/i.test(c.name)) || null;
+    }
+    return categories.find((c) => /note/i.test(c.name)) || null;
+  }, [categories, tab]);
+
+  const activeCategoryId = activeCategory ? String(activeCategory.id) : '';
+  const activeTabLabel = tab === 'qp' ? 'Question Papers' : 'Notes';
+
+  // Load programmes with real file count scoped to active tab category
+  useEffect(() => {
+    if (categories.length === 0) return;
+    let active = true;
+    setLoadingInit(true);
+    api
+      .programmes({ categoryId: activeCategoryId || undefined })
+      .then((d) => {
+        if (active) setProgrammes(d.items || []);
+      })
+      .catch((err) => {
+        if (active) setError(err.message);
       })
       .finally(() => {
         if (active) setLoadingInit(false);
@@ -79,15 +163,15 @@ export function ResourcesPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [categories.length, activeCategoryId]);
 
-  // Derive unique regulation/scheme tabs from DB programmes (newest first)
   const schemes = useMemo(() => {
     const unique = [...new Set(programmes.map((p) => p.regulation).filter(Boolean))];
     return unique.sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
   }, [programmes]);
 
-  const activeScheme = selectedScheme && schemes.includes(selectedScheme) ? selectedScheme : schemes[0] || '';
+  const activeScheme =
+    selectedScheme && schemes.includes(selectedScheme) ? selectedScheme : schemes[0] || '';
 
   const visibleProgrammes = useMemo(() => {
     if (!activeScheme) return programmes;
@@ -98,7 +182,7 @@ export function ResourcesPage() {
   const selectedSemester = semesters.find((s) => String(s.id) === selectedSemesterId);
   const selectedSubject = subjects.find((s) => String(s.id) === selectedSubjectId);
 
-  // Load semesters when a class/programme is selected
+  // Load semesters for selected branch
   useEffect(() => {
     if (!selectedProgrammeId) {
       setSemesters([]);
@@ -107,7 +191,7 @@ export function ResourcesPage() {
     let active = true;
     setLoadingStep(true);
     api
-      .semesters(selectedProgrammeId)
+      .semesters(selectedProgrammeId, activeCategoryId || undefined)
       .then((d) => {
         if (active) setSemesters(d.items || []);
       })
@@ -120,9 +204,9 @@ export function ResourcesPage() {
     return () => {
       active = false;
     };
-  }, [selectedProgrammeId]);
+  }, [selectedProgrammeId, activeCategoryId]);
 
-  // Load subjects when a semester is selected
+  // Load subjects for selected semester
   useEffect(() => {
     if (!selectedSemesterId) {
       setSubjects([]);
@@ -131,7 +215,7 @@ export function ResourcesPage() {
     let active = true;
     setLoadingStep(true);
     api
-      .subjects(selectedSemesterId)
+      .subjects(selectedSemesterId, activeCategoryId || undefined)
       .then((d) => {
         if (active) setSubjects(d.items || []);
       })
@@ -144,9 +228,9 @@ export function ResourcesPage() {
     return () => {
       active = false;
     };
-  }, [selectedSemesterId]);
+  }, [selectedSemesterId, activeCategoryId]);
 
-  // Load modules + files when a subject is selected (or searching globally)
+  // Load modules for selected subject
   useEffect(() => {
     if (!selectedSubjectId) {
       setModules([]);
@@ -182,7 +266,7 @@ export function ResourcesPage() {
         q: searchQuery.trim(),
         subjectId: selectedSubjectId || '',
         moduleId: selectedModuleId || '',
-        categoryId: selectedCategoryId || '',
+        categoryId: activeCategoryId || '',
         page,
       })
       .then((data) => {
@@ -201,10 +285,11 @@ export function ResourcesPage() {
     return () => {
       active = false;
     };
-  }, [showFiles, searchQuery, selectedSubjectId, selectedModuleId, selectedCategoryId, page]);
+  }, [showFiles, searchQuery, selectedSubjectId, selectedModuleId, activeCategoryId, page]);
 
   const updateParams = (updates) => {
     const next = new URLSearchParams(searchParams);
+    if (!next.get('tab')) next.set('tab', tab);
     Object.entries(updates).forEach(([k, v]) => {
       if (v === '' || v === null || v === undefined) next.delete(k);
       else next.set(k, String(v));
@@ -223,94 +308,33 @@ export function ResourcesPage() {
   };
 
   const headingTitle = searchQuery.trim()
-    ? 'Search Results'
+    ? `Search ${activeTabLabel}`
     : selectedSubject
     ? selectedSubject.name
     : selectedSemester
-    ? `${selectedSemester.name} Subjects`
+    ? `${selectedSemester.name} · ${activeTabLabel}`
     : selectedProgramme
-    ? `${selectedProgramme.name} Semesters`
-    : 'Study Materials';
+    ? `${selectedProgramme.name} · ${activeTabLabel}`
+    : activeTabLabel;
 
   return (
     <WorkspaceLayout>
       <div className="space-y-6">
-        {/* Top Row: Clean Title + Search + Teacher Upload */}
+        {/* Header Row */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            {/* Breadcrumb navigation */}
-            {(selectedProgrammeId || selectedSemesterId || selectedSubjectId || searchQuery) && (
-              <nav aria-label="Breadcrumb" className="mb-1.5 flex flex-wrap items-center gap-1 text-[13px] text-[#6E6E73]">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSearchParams(activeScheme ? { scheme: activeScheme } : {})
-                  }
-                  className="hover:text-[#0066CC] hover:underline"
-                >
-                  Library
-                </button>
-                {selectedProgramme && (
-                  <>
-                    <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateParams({
-                          scheme: selectedProgramme.regulation,
-                          class: selectedProgramme.id,
-                          sem: '',
-                          subject: '',
-                          module: '',
-                          type: '',
-                          q: '',
-                          page: '',
-                        })
-                      }
-                      className="hover:text-[#0066CC] hover:underline"
-                    >
-                      {selectedProgramme.name}
-                    </button>
-                  </>
-                )}
-                {selectedSemester && (
-                  <>
-                    <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateParams({
-                          subject: '',
-                          module: '',
-                          type: '',
-                          q: '',
-                          page: '',
-                        })
-                      }
-                      className="hover:text-[#0066CC] hover:underline"
-                    >
-                      {selectedSemester.name}
-                    </button>
-                  </>
-                )}
-                {selectedSubject && (
-                  <>
-                    <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span className="font-mono text-[12px] text-[#1D1D1F]">
-                      {selectedSubject.code}
-                    </span>
-                  </>
-                )}
-              </nav>
+            {!selectedProgrammeId && !searchQuery && (
+              <p className="text-[12px] font-semibold tracking-[0.04em] text-[#0066CC] uppercase">
+                Select branch
+              </p>
             )}
-
             <h1 className="text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] text-[#1D1D1F] sm:text-[32px]">
               {headingTitle}
             </h1>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <form onSubmit={handleSearchSubmit} className="relative w-full sm:w-[260px]">
+            <form onSubmit={handleSearchSubmit} className="relative w-full sm:w-[250px]">
               <Search
                 className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#6E6E73]"
                 strokeWidth={1.75}
@@ -318,10 +342,10 @@ export function ResourcesPage() {
               />
               <input
                 type="search"
-                aria-label="Search notes or question papers"
+                aria-label={`Search ${activeTabLabel}`}
                 value={draftQuery}
                 onChange={(e) => setDraftQuery(e.target.value)}
-                placeholder="Search notes or PYQs"
+                placeholder={`Search ${activeTabLabel.toLowerCase()}`}
                 className="h-[38px] w-full rounded-full border border-[#86868B] bg-white pr-9 pl-10 text-[14px] text-[#1D1D1F] placeholder:text-[#6E6E73] transition-colors hover:border-[#6E6E73] focus:border-[#0071E3] focus:outline-none focus:ring-[3px] focus:ring-[#0071E3]/20"
               />
               {(draftQuery || searchQuery) && (
@@ -344,61 +368,85 @@ export function ResourcesPage() {
           </div>
         </div>
 
+        {/* Back & Context Pills (Screenshot 3 style, DESIGN.MD tokens) */}
+        {(selectedProgrammeId || selectedSemesterId || selectedSubjectId || searchQuery) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {searchQuery ? (
+              <button
+                type="button"
+                onClick={clearSearch}
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D2D2D7] bg-white px-3.5 text-[13px] font-medium text-[#0066CC] hover:border-[#86868B] hover:bg-[#F5F5F7]"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                Back
+              </button>
+            ) : selectedSubjectId ? (
+              <button
+                type="button"
+                onClick={() => updateParams({ subject: '', module: '', page: '' })}
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D2D2D7] bg-white px-3.5 text-[13px] font-medium text-[#0066CC] hover:border-[#86868B] hover:bg-[#F5F5F7]"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                Back to Subjects
+              </button>
+            ) : selectedSemesterId ? (
+              <button
+                type="button"
+                onClick={() => updateParams({ sem: '', subject: '', module: '', page: '' })}
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D2D2D7] bg-white px-3.5 text-[13px] font-medium text-[#0066CC] hover:border-[#86868B] hover:bg-[#F5F5F7]"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                Back to Semesters
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() =>
+                  setSearchParams({
+                    tab,
+                    ...(activeScheme ? { scheme: activeScheme } : {}),
+                  })
+                }
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D2D2D7] bg-white px-3.5 text-[13px] font-medium text-[#0066CC] hover:border-[#86868B] hover:bg-[#F5F5F7]"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                Back to Branches
+              </button>
+            )}
+
+            {selectedProgramme && !searchQuery && (
+              <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#C2DDFB] bg-[#EBF3FC] px-3.5 text-[13px] font-medium text-[#0055B3]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#0071E3]" aria-hidden="true" />
+                {selectedProgramme.name} · {selectedProgramme.regulation}
+                {selectedSemester ? ` · S${selectedSemester.semesterNumber}` : ''}
+                {selectedSubject ? ` · ${selectedSubject.code}` : ''}
+              </span>
+            )}
+          </div>
+        )}
+
         {error && (
           <p role="alert" className="text-[14px] text-[#B42318]">
             {error}
           </p>
         )}
 
-        {/* Search Results OR Subject Files View */}
+        {/* STEP 4: Subject Modules & PDF Files (or Global Search Results) */}
         {showFiles ? (
           <div className="space-y-5">
-            {/* Clean Type Pills (Notes / PYQ / etc.) */}
-            {categories.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by type">
-                <button
-                  type="button"
-                  onClick={() => updateParams({ type: '', page: '' })}
-                  className={`h-8 rounded-full px-4 text-[13px] font-medium transition-colors ${
-                    !selectedCategoryId
-                      ? 'bg-[#1D1D1F] text-white'
-                      : 'border border-[#D2D2D7] bg-white text-[#424245] hover:border-[#86868B] hover:text-[#1D1D1F]'
-                  }`}
-                >
-                  All
-                </button>
-                {categories.map((cat) => {
-                  const active = selectedCategoryId === String(cat.id);
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() =>
-                        updateParams({ type: active ? '' : cat.id, page: '' })
-                      }
-                      className={`h-8 rounded-full px-4 text-[13px] font-medium transition-colors ${
-                        active
-                          ? 'bg-[#0071E3] text-white'
-                          : 'border border-[#D2D2D7] bg-white text-[#424245] hover:border-[#86868B] hover:text-[#1D1D1F]'
-                      }`}
-                    >
-                      {cat.name}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Optional Module Filter Pills */}
             {selectedSubjectId && modules.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by module">
+              <div
+                className="flex flex-wrap items-center gap-2"
+                role="group"
+                aria-label="Filter by module"
+              >
                 <button
                   type="button"
                   onClick={() => updateParams({ module: '', page: '' })}
-                  className={`h-7 rounded-full px-3 text-[12px] font-medium transition-colors ${
+                  className={`h-8 rounded-full px-4 text-[13px] font-medium transition-colors ${
                     !selectedModuleId
-                      ? 'bg-[#EBF3FC] text-[#0055B3]'
-                      : 'bg-[#EBEBED] text-[#424245] hover:text-[#1D1D1F]'
+                      ? 'bg-[#1D1D1F] text-white'
+                      : 'border border-[#D2D2D7] bg-white text-[#424245] hover:border-[#86868B] hover:text-[#1D1D1F]'
                   }`}
                 >
                   All modules
@@ -409,13 +457,11 @@ export function ResourcesPage() {
                     <button
                       key={m.id}
                       type="button"
-                      onClick={() =>
-                        updateParams({ module: active ? '' : m.id, page: '' })
-                      }
-                      className={`h-7 rounded-full px-3 text-[12px] font-medium transition-colors ${
+                      onClick={() => updateParams({ module: active ? '' : m.id, page: '' })}
+                      className={`h-8 rounded-full px-4 text-[13px] font-medium transition-colors ${
                         active
-                          ? 'bg-[#EBF3FC] text-[#0055B3] ring-1 ring-[#0071E3]/40'
-                          : 'bg-[#EBEBED] text-[#424245] hover:text-[#1D1D1F]'
+                          ? 'bg-[#0071E3] text-white'
+                          : 'border border-[#D2D2D7] bg-white text-[#424245] hover:border-[#86868B] hover:text-[#1D1D1F]'
                       }`}
                     >
                       M{m.moduleNumber} · {m.title}
@@ -426,72 +472,67 @@ export function ResourcesPage() {
             )}
 
             {loadingFiles ? (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <SkeletonCard />
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <SkeletonCard />
                 <SkeletonCard />
               </div>
             ) : items.length === 0 ? (
               <EmptyState
                 icon={searchQuery ? SearchX : FileText}
-                title={searchQuery ? 'No matching files' : 'No files uploaded yet'}
+                title={
+                  searchQuery
+                    ? `No matching ${activeTabLabel.toLowerCase()}`
+                    : `No ${activeTabLabel.toLowerCase()} yet`
+                }
                 action={
                   searchQuery ? (
                     <Button variant="outline" onClick={clearSearch}>
                       Clear search
                     </Button>
-                  ) : selectedCategoryId || selectedModuleId ? (
-                    <Button
-                      variant="outline"
-                      onClick={() => updateParams({ type: '', module: '', page: '' })}
-                    >
-                      Show all
+                  ) : selectedModuleId ? (
+                    <Button variant="outline" onClick={() => updateParams({ module: '', page: '' })}>
+                      Show all modules
                     </Button>
                   ) : null
                 }
               />
             ) : (
               <>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   {items.map((item) => (
                     <div
                       key={item.id}
-                      className="flex flex-col rounded-[14px] border border-[#E5E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-colors hover:border-[#D2D2D7]"
+                      className="flex items-center justify-between gap-4 rounded-[16px] border border-[#E5E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-colors hover:border-[#D2D2D7]"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <Badge tone="info">{item.categoryName}</Badge>
-                        <span className="text-[12px] text-[#6E6E73] tabular-nums">
-                          {formatBytes(item.fileSizeBytes)}
-                        </span>
-                      </div>
-
-                      <Link
-                        to={`/resources/${item.id}`}
-                        className="mt-3 line-clamp-2 text-[16px] font-semibold leading-[1.3] text-[#1D1D1F] hover:text-[#0066CC]"
-                      >
-                        {item.title}
-                      </Link>
-
-                      <p className="mt-1.5 text-[13px] text-[#6E6E73]">
-                        {item.subjectCode}
-                        {item.moduleTitle ? ` · M${item.moduleNumber} ${item.moduleTitle}` : ''}
-                        {item.academicYear ? ` · ${item.academicYear}` : ''}
-                      </p>
-
-                      <div className="mt-4 flex items-center justify-between border-t border-[#E5E5EA] pt-3.5">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge tone="info">{item.categoryName}</Badge>
+                          <span className="text-[12px] text-[#6E6E73] tabular-nums">
+                            {formatBytes(item.fileSizeBytes)}
+                          </span>
+                        </div>
                         <Link
                           to={`/resources/${item.id}`}
-                          className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#0066CC] hover:underline"
+                          className="mt-2.5 block truncate text-[16px] font-semibold text-[#1D1D1F] hover:text-[#0066CC]"
                         >
-                          <FileText className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                          Preview
+                          {item.title}
                         </Link>
+                        <p className="mt-1 text-[13px] text-[#6E6E73]">
+                          {item.subjectCode}
+                          {item.moduleTitle ? ` · M${item.moduleNumber} ${item.moduleTitle}` : ''}
+                          {item.academicYear ? ` · ${item.academicYear}` : ''}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <Button to={`/resources/${item.id}`} variant="outline" size="sm">
+                          Preview
+                        </Button>
                         <a
                           href={api.downloadUrl(item.id)}
-                          className="inline-flex items-center gap-1 text-[13px] font-medium text-[#424245] hover:text-[#1D1D1F]"
+                          aria-label={`Download ${item.title}`}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#0071E3] text-white transition-colors hover:bg-[#0066CC]"
                         >
-                          <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                          PDF
+                          <Download className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                         </a>
                       </div>
                     </div>
@@ -510,28 +551,29 @@ export function ResourcesPage() {
             )}
           </div>
         ) : loadingInit || loadingStep ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <SkeletonCard />
             <SkeletonCard />
             <SkeletonCard />
             <SkeletonCard />
           </div>
         ) : !selectedProgrammeId ? (
-          /* Step 1: Scheme Switcher Tabs + Class / Branch Card Grid */
+          /* STEP 1: Branches / Classes (2-column cards, Image 2 layout + DESIGN.MD tokens) */
           programmes.length === 0 ? (
             <EmptyState
               icon={GraduationCap}
-              title="No classes added yet"
+              title="No branches added yet"
               action={
                 user?.role === 'admin' ? (
                   <Button to="/admin" variant="outline">
-                    Add classes in Admin
+                    Manage in Admin
                   </Button>
                 ) : null
               }
             />
           ) : (
-            <div className="space-y-6">
-              {schemes.length > 0 && (
+            <div className="space-y-5">
+              {schemes.length > 1 && (
                 <div
                   role="tablist"
                   aria-label="Select scheme"
@@ -559,32 +601,85 @@ export function ResourcesPage() {
                 </div>
               )}
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {visibleProgrammes.map((prog) => (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {visibleProgrammes.map((prog) => {
+                  const meta = BRANCH_META[prog.name] || {
+                    full: prog.regulation,
+                    icon: GraduationCap,
+                    bg: 'bg-[#0071E3]',
+                  };
+                  const Icon = meta.icon;
+                  return (
+                    <button
+                      key={prog.id}
+                      type="button"
+                      onClick={() =>
+                        updateParams({
+                          scheme: prog.regulation,
+                          class: prog.id,
+                          sem: '',
+                          subject: '',
+                          module: '',
+                          page: '',
+                        })
+                      }
+                      className="group flex items-center justify-between gap-4 rounded-[16px] border border-[#E5E5EA] bg-white px-5 py-4 text-left shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-all hover:border-[#0071E3] hover:shadow-[0_4px_14px_rgba(0,0,0,0.06)]"
+                    >
+                      <div className="flex min-w-0 items-center gap-4">
+                        <div
+                          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] text-white ${meta.bg}`}
+                        >
+                          <Icon className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="truncate text-[16px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+                            {prog.name}
+                          </p>
+                          <p className="truncate text-[13px] text-[#6E6E73]">{meta.full}</p>
+                          <span className="mt-1.5 inline-flex h-5 items-center rounded-full bg-[#EBF3FC] px-2.5 text-[11px] font-medium text-[#0055B3] tabular-nums">
+                            {fileCountLabel(prog.fileCount)}
+                          </span>
+                        </div>
+                      </div>
+                      <ChevronRight
+                        className="h-5 w-5 shrink-0 text-[#A1A1A6] transition-transform group-hover:translate-x-0.5 group-hover:text-[#0066CC]"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )
+        ) : !selectedSemesterId ? (
+          /* STEP 2: Semesters (2-column cards, Image 3 layout + DESIGN.MD tokens) */
+          semesters.length === 0 ? (
+            <EmptyState icon={Layers} title="No semesters added yet" />
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {semesters.map((sem, idx) => {
+                const badgeBg = SEM_BADGE_COLORS[idx % SEM_BADGE_COLORS.length];
+                return (
                   <button
-                    key={prog.id}
+                    key={sem.id}
                     type="button"
-                    onClick={() =>
-                      updateParams({
-                        scheme: prog.regulation,
-                        class: prog.id,
-                        sem: '',
-                        subject: '',
-                        module: '',
-                        type: '',
-                      })
-                    }
-                    className="group flex items-center justify-between gap-4 rounded-[16px] border border-[#E5E5EA] bg-white p-5 text-left shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-all hover:border-[#0071E3]/50 hover:shadow-[0_4px_14px_rgba(0,0,0,0.06)]"
+                    onClick={() => updateParams({ sem: sem.id, subject: '', module: '', page: '' })}
+                    className="group flex items-center justify-between gap-4 rounded-[16px] border border-[#E5E5EA] bg-white px-5 py-4 text-left shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-all hover:border-[#0071E3] hover:shadow-[0_4px_14px_rgba(0,0,0,0.06)]"
                   >
                     <div className="flex min-w-0 items-center gap-4">
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] bg-[#EBF3FC] text-[#0055B3]">
-                        <GraduationCap className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                      <div
+                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] font-mono text-[14px] font-semibold text-white tabular-nums ${badgeBg}`}
+                      >
+                        S{sem.semesterNumber}
                       </div>
                       <div className="min-w-0">
-                        <p className="truncate text-[16px] font-semibold text-[#1D1D1F]">
-                          {prog.name}
+                        <p className="truncate text-[16px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+                          {sem.name}
                         </p>
-                        <p className="mt-0.5 text-[13px] text-[#6E6E73]">{prog.regulation}</p>
+                        <p className="text-[13px] text-[#6E6E73]">
+                          {SEM_SUBTITLES[sem.semesterNumber] || `${sem.subjectCount || 0} subjects`}
+                        </p>
                       </div>
                     </div>
                     <ChevronRight
@@ -593,90 +688,105 @@ export function ResourcesPage() {
                       aria-hidden="true"
                     />
                   </button>
-                ))}
-              </div>
-            </div>
-          )
-        ) : !selectedSemesterId ? (
-          /* Step 2: Semester Card Grid */
-          semesters.length === 0 ? (
-            <EmptyState
-              icon={Layers}
-              title="No semesters added yet"
-              action={
-                <Button variant="outline" onClick={() => updateParams({ class: '' })}>
-                  Back to classes
-                </Button>
-              }
-            />
-          ) : (
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-              {semesters.map((sem) => (
-                <button
-                  key={sem.id}
-                  type="button"
-                  onClick={() =>
-                    updateParams({ sem: sem.id, subject: '', module: '', type: '' })
-                  }
-                  className="group flex flex-col items-start rounded-[16px] border border-[#E5E5EA] bg-white p-5 text-left shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-all hover:border-[#0071E3]/50 hover:shadow-[0_4px_14px_rgba(0,0,0,0.06)]"
-                >
-                  <div className="flex w-full items-center justify-between">
-                    <span className="inline-flex h-8 min-w-8 items-center justify-center rounded-[9px] bg-[#F5F5F7] px-2 font-mono text-[13px] font-semibold text-[#1D1D1F] tabular-nums">
-                      S{sem.semesterNumber}
-                    </span>
-                    <ChevronRight
-                      className="h-4 w-4 text-[#A1A1A6] transition-transform group-hover:translate-x-0.5 group-hover:text-[#0066CC]"
-                      strokeWidth={1.75}
-                      aria-hidden="true"
-                    />
-                  </div>
-                  <p className="mt-4 text-[16px] font-semibold text-[#1D1D1F]">{sem.name}</p>
-                </button>
-              ))}
+                );
+              })}
             </div>
           )
         ) : (
-          /* Step 3: Subject Card Grid */
-          subjects.length === 0 ? (
-            <EmptyState
-              icon={FolderOpen}
-              title="No subjects added yet"
-              action={
-                <Button variant="outline" onClick={() => updateParams({ sem: '' })}>
-                  Back to semesters
-                </Button>
-              }
-            />
-          ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {subjects.map((sub) => (
-                <button
-                  key={sub.id}
-                  type="button"
-                  onClick={() =>
-                    updateParams({ subject: sub.id, module: '', type: '', page: '' })
-                  }
-                  className="group flex items-start justify-between gap-4 rounded-[16px] border border-[#E5E5EA] bg-white p-5 text-left shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-all hover:border-[#0071E3]/50 hover:shadow-[0_4px_14px_rgba(0,0,0,0.06)]"
-                >
-                  <div className="min-w-0">
-                    <span className="inline-flex rounded-[6px] bg-[#EBF3FC] px-2 py-0.5 font-mono text-[12px] font-medium text-[#0055B3]">
-                      {sub.code}
-                    </span>
-                    <p className="mt-2.5 text-[16px] font-semibold leading-[1.3] text-[#1D1D1F]">
-                      {sub.name}
-                    </p>
-                  </div>
-                  <ChevronRight
-                    className="mt-1 h-5 w-5 shrink-0 text-[#A1A1A6] transition-transform group-hover:translate-x-0.5 group-hover:text-[#0066CC]"
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                  />
-                </button>
-              ))}
+          /* STEP 3: Subjects (Calm dark summary strip + 2-col cards, Image 4 layout + DESIGN.MD) */
+          <div className="space-y-5">
+            <div className="security-band-bg grid grid-cols-3 divide-x divide-white/15 rounded-[16px] px-4 py-5 text-center text-[#F5F5F7]">
+              <div>
+                <p className="text-[24px] font-semibold tracking-[-0.02em] tabular-nums sm:text-[28px]">
+                  {subjects.length}
+                </p>
+                <p className="mt-0.5 text-[11px] font-medium tracking-[0.06em] text-[#A1A1A6] uppercase">
+                  Subjects
+                </p>
+              </div>
+              <div>
+                <p className="text-[24px] font-semibold tracking-[-0.02em] tabular-nums sm:text-[28px]">
+                  S{selectedSemester?.semesterNumber}
+                </p>
+                <p className="mt-0.5 text-[11px] font-medium tracking-[0.06em] text-[#A1A1A6] uppercase">
+                  Semester
+                </p>
+              </div>
+              <div>
+                <p className="text-[24px] font-semibold tracking-[-0.02em] tabular-nums sm:text-[28px]">
+                  {String(selectedProgramme?.regulation || '').replace(/\s*scheme\s*/i, '') || '—'}
+                </p>
+                <p className="mt-0.5 text-[11px] font-medium tracking-[0.06em] text-[#A1A1A6] uppercase">
+                  Scheme
+                </p>
+              </div>
             </div>
-          )
-        )}
 
+            {subjects.length === 0 ? (
+              <EmptyState
+                icon={FolderOpen}
+                title="No subjects added yet"
+                action={
+                  user?.role === 'admin' ? (
+                    <Button to="/admin" variant="outline">
+                      Add subjects in Admin
+                    </Button>
+                  ) : null
+                }
+              />
+            ) : (
+              <div className="rounded-[18px] border border-[#E5E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+                <div className="mb-4 flex items-center gap-2.5">
+                  <h2 className="text-[16px] font-semibold text-[#1D1D1F]">Subjects</h2>
+                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#F5F5F7] px-2 text-[12px] font-medium text-[#6E6E73] tabular-nums">
+                    {subjects.length}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {subjects.map((sub, idx) => {
+                    const badgeBg = SUBJECT_BADGE_COLORS[idx % SUBJECT_BADGE_COLORS.length];
+                    const letter = String(sub.name || sub.code || '?').trim().charAt(0).toUpperCase();
+                    return (
+                      <button
+                        key={sub.id}
+                        type="button"
+                        onClick={() => updateParams({ subject: sub.id, module: '', page: '' })}
+                        className="group flex items-center justify-between gap-4 rounded-[14px] border border-[#E5E5EA] bg-white px-4 py-3.5 text-left transition-all hover:border-[#0071E3] hover:bg-[#FAFAFC]"
+                      >
+                        <div className="flex min-w-0 items-center gap-3.5">
+                          <div
+                            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] text-[14px] font-semibold text-white ${badgeBg}`}
+                          >
+                            {letter}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="truncate text-[15px] font-semibold text-[#1D1D1F]">
+                              {sub.name}
+                            </p>
+                            <div className="mt-0.5 flex items-center gap-2">
+                              <span className="font-mono text-[12px] text-[#6E6E73]">
+                                {sub.code}
+                              </span>
+                              <span className="text-[12px] text-[#0066CC] tabular-nums">
+                                {fileCountLabel(sub.fileCount)}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                        <ChevronRight
+                          className="h-4 w-4 shrink-0 text-[#A1A1A6] transition-transform group-hover:translate-x-0.5 group-hover:text-[#0066CC]"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </WorkspaceLayout>
   );

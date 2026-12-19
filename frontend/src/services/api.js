@@ -51,12 +51,27 @@ export const api = {
 
   // Structure (read)
   colleges: () => apiRequest('/structure/colleges'),
-  programmes: (collegeId) =>
-    apiRequest(`/structure/programmes${collegeId ? `?collegeId=${collegeId}` : ''}`),
-  semesters: (programmeId) =>
-    apiRequest(`/structure/semesters${programmeId ? `?programmeId=${programmeId}` : ''}`),
-  subjects: (semesterId) =>
-    apiRequest(`/structure/subjects${semesterId ? `?semesterId=${semesterId}` : ''}`),
+  programmes: ({ collegeId, categoryId } = {}) => {
+    const qs = new URLSearchParams();
+    if (collegeId) qs.set('collegeId', String(collegeId));
+    if (categoryId) qs.set('categoryId', String(categoryId));
+    const q = qs.toString();
+    return apiRequest(`/structure/programmes${q ? `?${q}` : ''}`);
+  },
+  semesters: (programmeId, categoryId) => {
+    const qs = new URLSearchParams();
+    if (programmeId) qs.set('programmeId', String(programmeId));
+    if (categoryId) qs.set('categoryId', String(categoryId));
+    const q = qs.toString();
+    return apiRequest(`/structure/semesters${q ? `?${q}` : ''}`);
+  },
+  subjects: (semesterId, categoryId) => {
+    const qs = new URLSearchParams();
+    if (semesterId) qs.set('semesterId', String(semesterId));
+    if (categoryId) qs.set('categoryId', String(categoryId));
+    const q = qs.toString();
+    return apiRequest(`/structure/subjects${q ? `?${q}` : ''}`);
+  },
   modules: (subjectId) =>
     apiRequest(`/structure/modules${subjectId ? `?subjectId=${subjectId}` : ''}`),
   categories: () => apiRequest('/structure/categories'),
