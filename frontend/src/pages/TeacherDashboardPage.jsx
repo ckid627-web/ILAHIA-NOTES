@@ -315,8 +315,9 @@ export function TeacherDashboardPage() {
             {selectedSubject && (
               <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#C2DDFB] bg-[#EBF3FC] px-3.5 text-[13px] font-medium text-[#0055B3]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#0071E3]" aria-hidden="true" />
-                {selectedSubject.programmeName} · S{selectedSubject.semesterNumber} ·{' '}
-                {selectedSubject.code}
+                {selectedSubject.programmeName}
+                {selectedSubject.regulation ? ` · ${selectedSubject.regulation}` : ''} · S
+                {selectedSubject.semesterNumber} · {selectedSubject.code}
               </span>
             )}
           </div>
@@ -555,7 +556,11 @@ export function TeacherDashboardPage() {
                           <span className="font-mono text-[12px]">{s.code}</span>
                           <span>·</span>
                           <span>
-                            {s.programmeName} · S{s.semesterNumber}
+                            {s.programmeName}
+                            {s.regulation
+                              ? ` · ${String(s.regulation).replace(/\s*scheme\s*/i, '')}`
+                              : ''}{' '}
+                            · S{s.semesterNumber}
                           </span>
                         </div>
                       </div>

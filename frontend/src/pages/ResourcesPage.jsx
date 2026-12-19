@@ -551,32 +551,37 @@ export function ResourcesPage() {
               }
             />
           ) : (
-            <div className="space-y-5">
-              {schemes.length > 1 && (
-                <div
-                  role="tablist"
-                  aria-label="Select scheme"
-                  className="inline-flex flex-wrap gap-1 rounded-full bg-[#EBEBED] p-1"
-                >
-                  {schemes.map((scheme) => {
-                    const active = scheme === activeScheme;
-                    return (
-                      <button
-                        key={scheme}
-                        role="tab"
-                        type="button"
-                        aria-selected={active}
-                        onClick={() => updateParams({ scheme, class: '', sem: '', subject: '' })}
-                        className={`rounded-full px-5 py-1.5 text-[13px] font-medium transition-all ${
-                          active
-                            ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
-                            : 'text-[#6E6E73] hover:text-[#1D1D1F]'
-                        }`}
-                      >
-                        {scheme}
-                      </button>
-                    );
-                  })}
+            <div className="space-y-6">
+              {schemes.length > 0 && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-[12px] font-semibold tracking-[0.05em] text-[#6E6E73] uppercase">
+                    Scheme
+                  </span>
+                  <div
+                    role="tablist"
+                    aria-label="Select scheme"
+                    className="inline-flex flex-wrap gap-1 rounded-full bg-[#EBEBED] p-1"
+                  >
+                    {schemes.map((scheme) => {
+                      const active = scheme === activeScheme;
+                      return (
+                        <button
+                          key={scheme}
+                          role="tab"
+                          type="button"
+                          aria-selected={active}
+                          onClick={() => updateParams({ scheme, class: '', sem: '', subject: '' })}
+                          className={`rounded-full px-5 py-1.5 text-[13px] font-semibold tracking-[-0.012em] whitespace-nowrap transition-all ${
+                            active
+                              ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                              : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                          }`}
+                        >
+                          {scheme}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
 

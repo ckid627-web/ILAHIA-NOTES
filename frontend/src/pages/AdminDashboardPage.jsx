@@ -68,6 +68,7 @@ export function AdminDashboardPage() {
 
   // Drill-down selection (auto-selects single college so Branches open immediately!)
   const [selectedCollegeId, setSelectedCollegeId] = useState('');
+  const [selectedScheme, setSelectedScheme] = useState('');
   const [selectedProgrammeId, setSelectedProgrammeId] = useState('');
   const [selectedSemesterId, setSelectedSemesterId] = useState('');
   const [selectedSubjectId, setSelectedSubjectId] = useState('');
@@ -183,12 +184,28 @@ export function AdminDashboardPage() {
   const selectedSemester = semesters.find((s) => String(s.id) === String(selectedSemesterId));
   const selectedSubject = subjects.find((s) => String(s.id) === String(selectedSubjectId));
 
-  const visibleProgrammes = useMemo(
+  const collegeProgrammes = useMemo(
     () =>
       selectedCollegeId
         ? programmes.filter((p) => String(p.collegeId) === String(selectedCollegeId))
         : programmes,
     [programmes, selectedCollegeId]
+  );
+
+  const schemes = useMemo(() => {
+    const unique = [...new Set(collegeProgrammes.map((p) => p.regulation).filter(Boolean))];
+    return unique.sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+  }, [collegeProgrammes]);
+
+  const activeScheme =
+    selectedScheme && schemes.includes(selectedScheme) ? selectedScheme : schemes[0] || '';
+
+  const visibleProgrammes = useMemo(
+    () =>
+      activeScheme
+        ? collegeProgrammes.filter((p) => p.regulation === activeScheme)
+        : collegeProgrammes,
+    [collegeProgrammes, activeScheme]
   );
 
   const visibleSemesters = useMemo(
@@ -601,7 +618,43 @@ export function AdminDashboardPage() {
 
             {/* STEP 1: Branches (auto-opened directly for single college!) */}
             {selectedCollegeId && !selectedProgrammeId && (
-              <div className="space-y-4">
+              <div className="space-y-5">
+                {schemes.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="text-[12px] font-semibold tracking-[0.05em] text-[#6E6E73] uppercase">
+                      Scheme
+                    </span>
+                    <div
+                      role="tablist"
+                      aria-label="Select scheme"
+                      className="inline-flex flex-wrap gap-1 rounded-full bg-[#EBEBED] p-1"
+                    >
+                      {schemes.map((scheme) => {
+                        const active = scheme === activeScheme;
+                        return (
+                          <button
+                            key={scheme}
+                            role="tab"
+                            type="button"
+                            aria-selected={active}
+                            onClick={() => {
+                              setSelectedScheme(scheme);
+                              setProgrammeForm((prev) => ({ ...prev, regulation: scheme }));
+                            }}
+                            className={`rounded-full px-5 py-1.5 text-[13px] font-semibold tracking-[-0.012em] whitespace-nowrap transition-all ${
+                              active
+                                ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                                : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                            }`}
+                          >
+                            {scheme}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 <form
                   className="grid grid-cols-1 gap-3 rounded-[16px] border border-[#E5E5EA] bg-white p-4 sm:grid-cols-[1fr_180px_auto] sm:items-end"
                   onSubmit={(e) => {
@@ -1188,7 +1241,9 @@ export function AdminDashboardPage() {
                 </option>
                 {subjects.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.programmeName} · S{s.semesterNumber} · {s.code} — {s.name}
+                    {s.programmeName}
+                    {s.regulation ? ` (${String(s.regulation).replace(/\s*scheme\s*/i, '')})` : ''}{' '}
+                    · S{s.semesterNumber} · {s.code} — {s.name}
                   </option>
                 ))}
               </Select>
@@ -1277,7 +1332,11 @@ export function AdminDashboardPage() {
                               key={`${a.teacherId}-${a.subjectId}`}
                               className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[#C2DDFB] bg-[#EBF3FC] pl-3 pr-1.5 text-[12px] font-medium text-[#0055B3]"
                             >
-                              {a.programmeName} · {a.subjectCode}
+                              {a.programmeName}
+                              {a.regulation
+                                ? ` (${String(a.regulation).replace(/\s*scheme\s*/i, '')})`
+                                : ''}{' '}
+                              · {a.subjectCode}
                               <button
                                 type="button"
                                 aria-label={`Remove ${a.subjectCode} from ${t.fullName}`}

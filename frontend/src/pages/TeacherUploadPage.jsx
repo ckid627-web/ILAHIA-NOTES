@@ -176,7 +176,9 @@ export function TeacherUploadPage() {
             <option value="">{subjects.length === 0 ? 'No subjects yet' : 'Select'}</option>
             {subjects.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.programmeName} · S{s.semesterNumber} · {s.code} — {s.name}
+                {s.programmeName}
+                {s.regulation ? ` (${String(s.regulation).replace(/\s*scheme\s*/i, '')})` : ''} · S
+                {s.semesterNumber} · {s.code} — {s.name}
               </option>
             ))}
           </Select>
