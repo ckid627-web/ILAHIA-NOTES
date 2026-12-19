@@ -7,14 +7,22 @@ import { Button } from '../components/ui/Button';
 import { PdfDropzone } from '../components/PdfDropzone';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
-import { isNotesCategory, isQuestionPaperCategory } from '../utils/academicMeta';
+import {
+  findCategoryForTab,
+  getTabMeta,
+  isNotesCategory,
+  isQuestionPaperCategory,
+  isSyllabusCategory,
+  isTimetableCategory,
+  normalizeTabKey,
+} from '../utils/academicMeta';
 
 export function TeacherUploadPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const initialSubjectId = searchParams.get('subject') || '';
-  const initialTab = searchParams.get('tab') === 'qp' ? 'qp' : 'notes';
+  const initialTab = normalizeTabKey(searchParams.get('tab'));
 
   const [subjects, setSubjects] = useState([]);
   const [modules, setModules] = useState([]);
@@ -42,11 +50,8 @@ export function TeacherUploadPage() {
         setSubjects(sData.items || []);
         setCategories(catItems);
 
-        // Pre-select Notes or Question Papers automatically based on ?tab=
-        const preferred =
-          initialTab === 'qp'
-            ? catItems.find((c) => isQuestionPaperCategory(c.name))
-            : catItems.find((c) => isNotesCategory(c.name));
+        // Pre-select Notes / Question Papers / Syllabus / Timetable from ?tab=
+        const preferred = findCategoryForTab(catItems, initialTab);
         if (preferred) {
           setForm((prev) => ({
             ...prev,
@@ -73,7 +78,19 @@ export function TeacherUploadPage() {
     () => categories.find((c) => String(c.id) === String(form.categoryId)),
     [categories, form.categoryId]
   );
-  const isQp = isQuestionPaperCategory(selectedCategory?.name || '');
+  const selectedCatName = selectedCategory?.name || '';
+  const selectedTabKey = isQuestionPaperCategory(selectedCatName)
+    ? 'qp'
+    : isSyllabusCategory(selectedCatName)
+    ? 'syllabus'
+    : isTimetableCategory(selectedCatName)
+    ? 'timetable'
+    : isNotesCategory(selectedCatName)
+    ? 'notes'
+    : initialTab;
+  const isNotes = selectedTabKey === 'notes';
+  const isQp = selectedTabKey === 'qp';
+  const tabMeta = getTabMeta(selectedTabKey);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -89,7 +106,7 @@ export function TeacherUploadPage() {
 
     const payload = new FormData();
     payload.append('subjectId', form.subjectId);
-    if (!isQp && form.moduleId) payload.append('moduleId', form.moduleId);
+    if (isNotes && form.moduleId) payload.append('moduleId', form.moduleId);
     payload.append('categoryId', form.categoryId);
     payload.append('title', form.title.trim());
     if (form.academicYear.trim()) payload.append('academicYear', form.academicYear.trim());
@@ -100,7 +117,7 @@ export function TeacherUploadPage() {
       await api.uploadPdf(payload);
       navigate(
         form.subjectId
-          ? `/teacher?subject=${form.subjectId}&tab=${isQp ? 'qp' : 'notes'}`
+          ? `/teacher?subject=${form.subjectId}&tab=${selectedTabKey}`
           : '/teacher',
         { replace: true }
       );
@@ -123,7 +140,7 @@ export function TeacherUploadPage() {
         </Link>
 
         <h1 className="text-[32px] font-semibold leading-[1.12] tracking-[-0.028em] text-[#1D1D1F]">
-          {isQp ? 'Upload Question Paper' : 'Upload Note'}
+          Upload {tabMeta.short}
         </h1>
 
         {!loadingInit && (subjects.length === 0 || categories.length === 0) && (
@@ -180,9 +197,9 @@ export function TeacherUploadPage() {
               ))}
             </Select>
 
-            {isQp ? (
+            {!isNotes ? (
               <Input
-                label="Exam Year"
+                label={isQp ? 'Exam Year' : 'Year / Batch'}
                 optional
                 placeholder="Optional"
                 value={form.academicYear}
@@ -208,7 +225,7 @@ export function TeacherUploadPage() {
 
           <Input
             label="Title"
-            placeholder={isQp ? 'Question paper title' : 'Note title'}
+            placeholder={`${tabMeta.short} title`}
             value={form.title}
             onChange={(e) => setForm({ ...form, title: e.target.value })}
             error={errors.title}
@@ -232,7 +249,7 @@ export function TeacherUploadPage() {
               Cancel
             </Button>
             <Button type="submit" disabled={submitting}>
-              {submitting ? 'Uploading...' : isQp ? 'Upload QP' : 'Upload Note'}
+              {submitting ? 'Uploading...' : `Upload ${tabMeta.short}`}
             </Button>
           </div>
         </form>

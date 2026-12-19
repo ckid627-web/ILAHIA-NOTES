@@ -22,17 +22,20 @@ import { Modal } from '../components/ui/Modal';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import {
+  RESOURCE_TABS,
   SUBJECT_BADGE_COLORS,
   formatBytes,
-  isNotesCategory,
-  isQuestionPaperCategory,
+  getTabMeta,
+  matchesTabCategory,
+  normalizeTabKey,
 } from '../utils/academicMeta';
 
 export function TeacherDashboardPage() {
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedSubjectId = searchParams.get('subject') || '';
-  const subjectFileTab = searchParams.get('tab') === 'qp' ? 'qp' : 'notes';
+  const subjectFileTab = normalizeTabKey(searchParams.get('tab'));
+  const subjectTabMeta = getTabMeta(subjectFileTab);
   const mainTab =
     searchParams.get('tab') === 'uploads' && !selectedSubjectId ? 'uploads' : 'subjects';
 
@@ -112,22 +115,22 @@ export function TeacherDashboardPage() {
 
   const selectedSubject = subjects.find((s) => String(s.id) === String(selectedSubjectId));
 
-  const subjectNotes = useMemo(
-    () => subjectFiles.filter((r) => isNotesCategory(r.categoryName)),
-    [subjectFiles]
+  const subjectCounts = useMemo(() => {
+    const counts = {};
+    for (const t of RESOURCE_TABS) {
+      counts[t.key] = subjectFiles.filter((r) => matchesTabCategory(t.key, r.categoryName)).length;
+    }
+    return counts;
+  }, [subjectFiles]);
+
+  const displayedSubjectFiles = useMemo(
+    () => subjectFiles.filter((r) => matchesTabCategory(subjectFileTab, r.categoryName)),
+    [subjectFiles, subjectFileTab]
   );
-  const subjectQps = useMemo(
-    () => subjectFiles.filter((r) => isQuestionPaperCategory(r.categoryName)),
-    [subjectFiles]
-  );
-  const displayedSubjectFiles = subjectFileTab === 'qp' ? subjectQps : subjectNotes;
 
   const filteredUploads = useMemo(() => {
-    return uploads.filter((r) => {
-      if (uploadsFilter === 'notes') return isNotesCategory(r.categoryName);
-      if (uploadsFilter === 'qp') return isQuestionPaperCategory(r.categoryName);
-      return true;
-    });
+    if (uploadsFilter === 'all') return uploads;
+    return uploads.filter((r) => matchesTabCategory(uploadsFilter, r.categoryName));
   }, [uploads, uploadsFilter]);
 
   const openEdit = async (item) => {
@@ -294,7 +297,7 @@ export function TeacherDashboardPage() {
             size="sm"
           >
             <FileUp className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-            Upload {selectedSubjectId ? (subjectFileTab === 'qp' ? 'QP' : 'Note') : 'PDF'}
+            Upload {selectedSubjectId ? subjectTabMeta.short : 'PDF'}
           </Button>
         </div>
 
@@ -382,7 +385,7 @@ export function TeacherDashboardPage() {
                 </div>
                 <div>
                   <p className="text-[30px] font-semibold leading-[1.08] tracking-[-0.03em] tabular-nums sm:text-[34px]">
-                    {subjectNotes.length}
+                    {subjectCounts.notes}
                   </p>
                   <p className="mt-1.5 text-[11px] font-medium tracking-[0.08em] text-[#A1A1A6] uppercase">
                     Notes
@@ -390,7 +393,7 @@ export function TeacherDashboardPage() {
                 </div>
                 <div>
                   <p className="text-[30px] font-semibold leading-[1.08] tracking-[-0.03em] tabular-nums sm:text-[34px]">
-                    {subjectQps.length}
+                    {subjectCounts.qp}
                   </p>
                   <p className="mt-1.5 text-[11px] font-medium tracking-[0.08em] text-[#A1A1A6] uppercase">
                     QPs
@@ -398,43 +401,35 @@ export function TeacherDashboardPage() {
                 </div>
               </div>
 
-              {/* Files section: Notes / Question Papers toggle */}
-              <section className="space-y-3">
-                <div className="inline-flex gap-1 rounded-full bg-[#EBEBED] p-1">
-                  <button
-                    type="button"
-                    onClick={() => setSearchParams({ subject: selectedSubjectId, tab: 'notes' })}
-                    className={`rounded-full px-4 py-1 text-[13px] font-medium transition-all ${
-                      subjectFileTab === 'notes'
-                        ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
-                        : 'text-[#6E6E73] hover:text-[#1D1D1F]'
-                    }`}
-                  >
-                    Notes ({subjectNotes.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSearchParams({ subject: selectedSubjectId, tab: 'qp' })}
-                    className={`rounded-full px-4 py-1 text-[13px] font-medium transition-all ${
-                      subjectFileTab === 'qp'
-                        ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
-                        : 'text-[#6E6E73] hover:text-[#1D1D1F]'
-                    }`}
-                  >
-                    Question Papers ({subjectQps.length})
-                  </button>
+              {/* Files section: Notes / Question Papers / Syllabus / Timetable toggle */}
+              <section className="space-y-4">
+                <div className="inline-flex max-w-full flex-wrap gap-1 rounded-full bg-[#EBEBED] p-1">
+                  {RESOURCE_TABS.map((t) => (
+                    <button
+                      key={t.key}
+                      type="button"
+                      onClick={() => setSearchParams({ subject: selectedSubjectId, tab: t.key })}
+                      className={`rounded-full px-4 py-1 text-[13px] font-medium tracking-[-0.01em] whitespace-nowrap transition-all ${
+                        subjectFileTab === t.key
+                          ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                          : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                      }`}
+                    >
+                      {t.label} ({subjectCounts[t.key] || 0})
+                    </button>
+                  ))}
                 </div>
 
                 {displayedSubjectFiles.length === 0 ? (
                   <EmptyState
                     icon={FolderOpen}
-                    title={subjectFileTab === 'qp' ? 'No question papers yet' : 'No notes yet'}
+                    title={subjectTabMeta.empty}
                     action={
                       <Button
                         to={`/teacher/upload?subject=${selectedSubjectId}&tab=${subjectFileTab}`}
                         variant="outline"
                       >
-                        Upload {subjectFileTab === 'qp' ? 'QP' : 'Note'}
+                        Upload {subjectTabMeta.short}
                       </Button>
                     }
                   />
@@ -577,17 +572,13 @@ export function TeacherDashboardPage() {
           )
         ) : (
           <div className="space-y-4">
-            <div className="inline-flex gap-1 rounded-full bg-[#EBEBED] p-1">
-              {[
-                { key: 'all', label: 'All' },
-                { key: 'notes', label: 'Notes' },
-                { key: 'qp', label: 'Question Papers' },
-              ].map((f) => (
+            <div className="inline-flex max-w-full flex-wrap gap-1 rounded-full bg-[#EBEBED] p-1">
+              {[{ key: 'all', label: 'All' }, ...RESOURCE_TABS].map((f) => (
                 <button
                   key={f.key}
                   type="button"
                   onClick={() => setUploadsFilter(f.key)}
-                  className={`rounded-full px-4 py-1 text-[13px] font-medium transition-all ${
+                  className={`rounded-full px-4 py-1 text-[13px] font-medium tracking-[-0.01em] whitespace-nowrap transition-all ${
                     uploadsFilter === f.key
                       ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
                       : 'text-[#6E6E73] hover:text-[#1D1D1F]'

@@ -80,6 +80,55 @@ export function isQuestionPaperCategory(name = '') {
   return /question|pyq/i.test(String(name));
 }
 
+export function isSyllabusCategory(name = '') {
+  return /syllabus/i.test(String(name));
+}
+
+export function isTimetableCategory(name = '') {
+  return /timetable|time\s*table|schedule/i.test(String(name));
+}
+
 export function isNotesCategory(name = '') {
   return /note/i.test(String(name));
+}
+
+export const RESOURCE_TABS = [
+  { key: 'notes', label: 'Notes', short: 'Note', empty: 'No notes yet' },
+  {
+    key: 'qp',
+    label: 'Question Papers',
+    short: 'QP',
+    empty: 'No question papers yet',
+  },
+  {
+    key: 'syllabus',
+    label: 'Syllabus',
+    short: 'Syllabus',
+    empty: 'No syllabus yet',
+  },
+  {
+    key: 'timetable',
+    label: 'Timetable',
+    short: 'Timetable',
+    empty: 'No timetable yet',
+  },
+];
+
+export function normalizeTabKey(value) {
+  return RESOURCE_TABS.some((t) => t.key === value) ? value : 'notes';
+}
+
+export function getTabMeta(tabKey) {
+  return RESOURCE_TABS.find((t) => t.key === tabKey) || RESOURCE_TABS[0];
+}
+
+export function matchesTabCategory(tabKey, categoryName = '') {
+  if (tabKey === 'qp') return isQuestionPaperCategory(categoryName);
+  if (tabKey === 'syllabus') return isSyllabusCategory(categoryName);
+  if (tabKey === 'timetable') return isTimetableCategory(categoryName);
+  return isNotesCategory(categoryName);
+}
+
+export function findCategoryForTab(categories = [], tabKey = 'notes') {
+  return categories.find((c) => matchesTabCategory(tabKey, c.name)) || null;
 }

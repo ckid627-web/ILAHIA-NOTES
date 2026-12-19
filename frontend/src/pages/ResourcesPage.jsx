@@ -25,17 +25,18 @@ import {
   SEM_SUBTITLES,
   SUBJECT_BADGE_COLORS,
   fileCountLabel,
+  findCategoryForTab,
   formatBytes,
   getBranchMeta,
-  isNotesCategory,
-  isQuestionPaperCategory,
+  getTabMeta,
+  normalizeTabKey,
 } from '../utils/academicMeta';
 
 export function ResourcesPage() {
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const tab = searchParams.get('tab') === 'qp' ? 'qp' : 'notes';
+  const tab = normalizeTabKey(searchParams.get('tab'));
   const selectedScheme = searchParams.get('scheme') || '';
   const selectedProgrammeId = searchParams.get('class') || '';
   const selectedSemesterId = searchParams.get('sem') || '';
@@ -96,16 +97,13 @@ export function ResourcesPage() {
     };
   }, []);
 
-  const activeCategory = useMemo(() => {
-    if (categories.length === 0) return null;
-    if (tab === 'qp') {
-      return categories.find((c) => isQuestionPaperCategory(c.name)) || null;
-    }
-    return categories.find((c) => isNotesCategory(c.name)) || null;
-  }, [categories, tab]);
+  const activeCategory = useMemo(
+    () => findCategoryForTab(categories, tab),
+    [categories, tab]
+  );
 
   const activeCategoryId = activeCategory ? String(activeCategory.id) : '';
-  const activeTabLabel = tab === 'qp' ? 'Question Papers' : 'Notes';
+  const activeTabLabel = getTabMeta(tab).label;
 
   // Refresh category-scoped real file counts silently in background when tab changes
   useEffect(() => {
@@ -415,7 +413,7 @@ export function ResourcesPage() {
         {/* STEP 4: Subject Modules & PDF Files (or Global Search Results) */}
         {showFiles ? (
           <div className="space-y-5">
-            {selectedSubjectId && modules.length > 0 && (
+            {selectedSubjectId && tab === 'notes' && modules.length > 0 && (
               <div
                 className="flex flex-wrap items-center gap-2"
                 role="group"

@@ -24,14 +24,15 @@ import { Input, Select } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
 import { api } from '../services/api';
 import {
+  RESOURCE_TABS,
   SEM_BADGE_COLORS,
   SEM_SUBTITLES,
   SUBJECT_BADGE_COLORS,
   fileCountLabel,
   formatBytes,
   getBranchMeta,
-  isNotesCategory,
-  isQuestionPaperCategory,
+  getTabMeta,
+  matchesTabCategory,
 } from '../utils/academicMeta';
 
 const TABS = [
@@ -210,17 +211,20 @@ export function AdminDashboardPage() {
     [resources, selectedSubject]
   );
 
-  const subjectNotes = useMemo(
-    () => subjectResources.filter((r) => isNotesCategory(r.categoryName)),
-    [subjectResources]
-  );
+  const subjectCounts = useMemo(() => {
+    const counts = {};
+    for (const t of RESOURCE_TABS) {
+      counts[t.key] = subjectResources.filter((r) => matchesTabCategory(t.key, r.categoryName)).length;
+    }
+    return counts;
+  }, [subjectResources]);
 
-  const subjectQps = useMemo(
-    () => subjectResources.filter((r) => isQuestionPaperCategory(r.categoryName)),
-    [subjectResources]
-  );
+  const subjectTabMeta = getTabMeta(subjectFileTab);
 
-  const displayedSubjectFiles = subjectFileTab === 'qp' ? subjectQps : subjectNotes;
+  const displayedSubjectFiles = useMemo(
+    () => subjectResources.filter((r) => matchesTabCategory(subjectFileTab, r.categoryName)),
+    [subjectResources, subjectFileTab]
+  );
 
   const assignmentsByTeacher = useMemo(() => {
     const map = new Map();
@@ -235,8 +239,9 @@ export function AdminDashboardPage() {
   const filteredResources = useMemo(() => {
     const q = uploadQuery.trim().toLowerCase();
     return resources.filter((r) => {
-      if (uploadsFilter === 'notes' && !isNotesCategory(r.categoryName)) return false;
-      if (uploadsFilter === 'qp' && !isQuestionPaperCategory(r.categoryName)) return false;
+      if (uploadsFilter !== 'all' && !matchesTabCategory(uploadsFilter, r.categoryName)) {
+        return false;
+      }
       if (!q) return true;
       return (
         r.title.toLowerCase().includes(q) ||
@@ -1049,32 +1054,24 @@ export function AdminDashboardPage() {
                   )}
                 </section>
 
-                {/* Notes / Question Papers inside this subject */}
-                <section className="space-y-3">
+                {/* Notes / Question Papers / Syllabus / Timetable inside this subject */}
+                <section className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="inline-flex gap-1 rounded-full bg-[#EBEBED] p-1">
-                      <button
-                        type="button"
-                        onClick={() => setSubjectFileTab('notes')}
-                        className={`rounded-full px-4 py-1 text-[13px] font-medium transition-all ${
-                          subjectFileTab === 'notes'
-                            ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
-                            : 'text-[#6E6E73] hover:text-[#1D1D1F]'
-                        }`}
-                      >
-                        Notes ({subjectNotes.length})
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSubjectFileTab('qp')}
-                        className={`rounded-full px-4 py-1 text-[13px] font-medium transition-all ${
-                          subjectFileTab === 'qp'
-                            ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
-                            : 'text-[#6E6E73] hover:text-[#1D1D1F]'
-                        }`}
-                      >
-                        Question Papers ({subjectQps.length})
-                      </button>
+                    <div className="inline-flex max-w-full flex-wrap gap-1 rounded-full bg-[#EBEBED] p-1">
+                      {RESOURCE_TABS.map((t) => (
+                        <button
+                          key={t.key}
+                          type="button"
+                          onClick={() => setSubjectFileTab(t.key)}
+                          className={`rounded-full px-4 py-1 text-[13px] font-medium tracking-[-0.01em] whitespace-nowrap transition-all ${
+                            subjectFileTab === t.key
+                              ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                              : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                          }`}
+                        >
+                          {t.label} ({subjectCounts[t.key] || 0})
+                        </button>
+                      ))}
                     </div>
                     <Button
                       to={`/teacher/upload?subject=${selectedSubjectId}&tab=${subjectFileTab}`}
@@ -1082,17 +1079,12 @@ export function AdminDashboardPage() {
                       variant="outline"
                     >
                       <FileUp className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                      Upload {subjectFileTab === 'qp' ? 'QP' : 'Note'}
+                      Upload {subjectTabMeta.short}
                     </Button>
                   </div>
 
                   {displayedSubjectFiles.length === 0 ? (
-                    <EmptyState
-                      icon={FileText}
-                      title={
-                        subjectFileTab === 'qp' ? 'No question papers yet' : 'No notes yet'
-                      }
-                    />
+                    <EmptyState icon={FileText} title={subjectTabMeta.empty} />
                   ) : (
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                       {displayedSubjectFiles.map((item) => (
@@ -1314,17 +1306,13 @@ export function AdminDashboardPage() {
           /* Uploads Tab */
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="inline-flex gap-1 rounded-full bg-[#EBEBED] p-1">
-                {[
-                  { key: 'all', label: 'All' },
-                  { key: 'notes', label: 'Notes' },
-                  { key: 'qp', label: 'Question Papers' },
-                ].map((f) => (
+              <div className="inline-flex max-w-full flex-wrap gap-1 rounded-full bg-[#EBEBED] p-1">
+                {[{ key: 'all', label: 'All' }, ...RESOURCE_TABS].map((f) => (
                   <button
                     key={f.key}
                     type="button"
                     onClick={() => setUploadsFilter(f.key)}
-                    className={`rounded-full px-4 py-1 text-[13px] font-medium transition-all ${
+                    className={`rounded-full px-4 py-1 text-[13px] font-medium tracking-[-0.01em] whitespace-nowrap transition-all ${
                       uploadsFilter === f.key
                         ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
                         : 'text-[#6E6E73] hover:text-[#1D1D1F]'

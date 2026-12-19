@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { BookOpen, Menu, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { RESOURCE_TABS, normalizeTabKey } from '../../utils/academicMeta';
 
 export function TopNav({ minimal = false }) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -10,10 +11,10 @@ export function TopNav({ minimal = false }) {
   const { user, logout } = useAuth();
 
   const params = new URLSearchParams(location.search);
-  const activeTab = params.get('tab') === 'qp' ? 'qp' : 'notes';
+  const activeTab = normalizeTabKey(params.get('tab'));
   const onLibrary = location.pathname === '/resources';
 
-  // Preserve current branch / sem / subject when switching Notes <-> Question Papers
+  // Preserve current branch / sem / subject when switching resource tabs
   const buildModeUrl = (mode) => {
     const next = new URLSearchParams(onLibrary ? location.search : '');
     next.set('tab', mode);
@@ -44,37 +45,33 @@ export function TopNav({ minimal = false }) {
 
         {!minimal && user && (
           <>
-            <nav aria-label="Primary navigation" className="hidden items-center gap-2 sm:flex">
-              <Link
-                to={buildModeUrl('notes')}
-                className={`rounded-full px-4 py-1.5 text-[13px] font-semibold whitespace-nowrap transition-colors ${
-                  onLibrary && activeTab === 'notes'
-                    ? 'bg-[#EBF3FC] text-[#0055B3]'
-                    : 'text-[#424245] hover:bg-[#EBEBED] hover:text-[#1D1D1F]'
-                }`}
-              >
-                Notes
-              </Link>
-              <Link
-                to={buildModeUrl('qp')}
-                className={`rounded-full px-4 py-1.5 text-[13px] font-semibold whitespace-nowrap transition-colors ${
-                  onLibrary && activeTab === 'qp'
-                    ? 'bg-[#EBF3FC] text-[#0055B3]'
-                    : 'text-[#424245] hover:bg-[#EBEBED] hover:text-[#1D1D1F]'
-                }`}
-              >
-                Question Papers
-              </Link>
+            <nav aria-label="Primary navigation" className="hidden items-center gap-1 lg:flex">
+              {RESOURCE_TABS.map((t) => {
+                const isActive = onLibrary && activeTab === t.key;
+                return (
+                  <Link
+                    key={t.key}
+                    to={buildModeUrl(t.key)}
+                    className={`rounded-full px-3.5 py-1.5 text-[13px] font-semibold tracking-[-0.012em] whitespace-nowrap transition-colors ${
+                      isActive
+                        ? 'bg-[#EBF3FC] text-[#0055B3]'
+                        : 'text-[#424245] hover:bg-[#EBEBED] hover:text-[#1D1D1F]'
+                    }`}
+                  >
+                    {t.label}
+                  </Link>
+                );
+              })}
 
               {(user.role === 'teacher' || user.role === 'admin') && (
-                <span className="mx-1 h-4 w-px bg-[#D2D2D7]" aria-hidden="true" />
+                <span className="mx-1.5 h-4 w-px bg-[#D2D2D7]" aria-hidden="true" />
               )}
 
               {(user.role === 'teacher' || user.role === 'admin') && (
                 <NavLink
                   to="/teacher"
                   className={({ isActive }) =>
-                    `rounded-full px-3.5 py-1.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
+                    `rounded-full px-3.5 py-1.5 text-[13px] font-medium tracking-[-0.01em] whitespace-nowrap transition-colors ${
                       isActive || location.pathname.startsWith('/teacher/')
                         ? 'bg-[#EBEBED] text-[#1D1D1F]'
                         : 'text-[#6E6E73] hover:text-[#1D1D1F]'
@@ -89,7 +86,7 @@ export function TopNav({ minimal = false }) {
                 <NavLink
                   to="/admin"
                   className={({ isActive }) =>
-                    `rounded-full px-3.5 py-1.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
+                    `rounded-full px-3.5 py-1.5 text-[13px] font-medium tracking-[-0.01em] whitespace-nowrap transition-colors ${
                       isActive
                         ? 'bg-[#EBEBED] text-[#1D1D1F]'
                         : 'text-[#6E6E73] hover:text-[#1D1D1F]'
@@ -101,17 +98,17 @@ export function TopNav({ minimal = false }) {
               )}
             </nav>
 
-            <div className="hidden items-center gap-5 sm:flex">
+            <div className="hidden items-center gap-5 lg:flex">
               <Link
                 to="/account"
-                className="text-[13px] font-medium text-[#6E6E73] transition-colors hover:text-[#1D1D1F]"
+                className="text-[13px] font-medium tracking-[-0.01em] text-[#6E6E73] transition-colors hover:text-[#1D1D1F]"
               >
                 Account
               </Link>
               <button
                 type="button"
                 onClick={handleLogout}
-                className="text-[13px] font-medium text-[#6E6E73] transition-colors hover:text-[#1D1D1F]"
+                className="text-[13px] font-medium tracking-[-0.01em] text-[#6E6E73] transition-colors hover:text-[#1D1D1F]"
               >
                 Sign out
               </button>
@@ -122,7 +119,7 @@ export function TopNav({ minimal = false }) {
               onClick={() => setMobileOpen((prev) => !prev)}
               aria-expanded={mobileOpen}
               aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
-              className="flex h-8 w-8 items-center justify-center rounded-full text-[#1D1D1F] hover:bg-[#EBEBED] sm:hidden"
+              className="flex h-8 w-8 items-center justify-center rounded-full text-[#1D1D1F] hover:bg-[#EBEBED] lg:hidden"
             >
               {mobileOpen ? (
                 <X className="h-4 w-4" strokeWidth={1.75} />
@@ -135,30 +132,25 @@ export function TopNav({ minimal = false }) {
       </div>
 
       {!minimal && user && mobileOpen && (
-        <div className="border-t border-[#E5E5EA] bg-white px-4 py-3 sm:hidden">
+        <div className="border-t border-[#E5E5EA] bg-white px-5 py-3.5 lg:hidden">
           <nav aria-label="Mobile navigation" className="flex flex-col gap-1">
-            <Link
-              to={buildModeUrl('notes')}
-              onClick={() => setMobileOpen(false)}
-              className={`rounded-[10px] px-3 py-2 text-[14px] font-medium ${
-                onLibrary && activeTab === 'notes'
-                  ? 'bg-[#EBF3FC] text-[#0055B3]'
-                  : 'text-[#1D1D1F] hover:bg-[#F5F5F7]'
-              }`}
-            >
-              Notes
-            </Link>
-            <Link
-              to={buildModeUrl('qp')}
-              onClick={() => setMobileOpen(false)}
-              className={`rounded-[10px] px-3 py-2 text-[14px] font-medium ${
-                onLibrary && activeTab === 'qp'
-                  ? 'bg-[#EBF3FC] text-[#0055B3]'
-                  : 'text-[#1D1D1F] hover:bg-[#F5F5F7]'
-              }`}
-            >
-              Question Papers
-            </Link>
+            {RESOURCE_TABS.map((t) => {
+              const isActive = onLibrary && activeTab === t.key;
+              return (
+                <Link
+                  key={t.key}
+                  to={buildModeUrl(t.key)}
+                  onClick={() => setMobileOpen(false)}
+                  className={`rounded-[10px] px-3.5 py-2.5 text-[15px] font-medium tracking-[-0.012em] ${
+                    isActive
+                      ? 'bg-[#EBF3FC] text-[#0055B3]'
+                      : 'text-[#1D1D1F] hover:bg-[#F5F5F7]'
+                  }`}
+                >
+                  {t.label}
+                </Link>
+              );
+            })}
             {(user.role === 'teacher' || user.role === 'admin') && (
               <NavLink
                 to="/teacher"
