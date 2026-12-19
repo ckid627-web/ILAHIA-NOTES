@@ -189,6 +189,8 @@ async function sendResourceFile(req, res, next, disposition) {
     const filename = sanitizeDownloadFilename(file.originalFilename);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "frame-ancestors 'self'");
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     res.setHeader('Content-Disposition', `${disposition}; filename="${filename}"`);
 
     if (content.type === 'buffer') {

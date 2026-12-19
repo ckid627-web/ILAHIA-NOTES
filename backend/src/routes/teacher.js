@@ -9,27 +9,46 @@ import { deletePdf, savePdfBuffer } from '../services/storage.js';
 const router = Router();
 router.use(requireAuth, requireRole('teacher', 'admin'));
 
-// GET /api/teacher/subjects — Subjects assigned strictly to the logged-in teacher
+// GET /api/teacher/subjects — Assigned subjects for teachers; ALL subjects for admins
 router.get('/subjects', async (req, res, next) => {
   try {
-    const { rows } = await pool.query(
-      `SELECT
-         sub.id,
-         sub.code,
-         sub.name,
-         sem.id AS "semesterId",
-         sem.name AS "semesterName",
-         p.id AS "programmeId",
-         p.name AS "programmeName",
-         p.regulation
-       FROM teacher_subject_assignments tsa
-       INNER JOIN subjects sub ON sub.id = tsa.subject_id
-       INNER JOIN semesters sem ON sem.id = sub.semester_id
-       INNER JOIN programmes p ON p.id = sem.programme_id
-       WHERE tsa.teacher_id = $1
-       ORDER BY p.name ASC, sem.semester_number ASC, sub.code ASC`,
-      [req.user.id]
-    );
+    const { rows } =
+      req.user.role === 'admin'
+        ? await pool.query(
+            `SELECT
+               sub.id,
+               sub.code,
+               sub.name,
+               sem.id AS "semesterId",
+               sem.semester_number AS "semesterNumber",
+               sem.name AS "semesterName",
+               p.id AS "programmeId",
+               p.name AS "programmeName",
+               p.regulation
+             FROM subjects sub
+             INNER JOIN semesters sem ON sem.id = sub.semester_id
+             INNER JOIN programmes p ON p.id = sem.programme_id
+             ORDER BY p.regulation DESC, p.name ASC, sem.semester_number ASC, sub.code ASC`
+          )
+        : await pool.query(
+            `SELECT
+               sub.id,
+               sub.code,
+               sub.name,
+               sem.id AS "semesterId",
+               sem.semester_number AS "semesterNumber",
+               sem.name AS "semesterName",
+               p.id AS "programmeId",
+               p.name AS "programmeName",
+               p.regulation
+             FROM teacher_subject_assignments tsa
+             INNER JOIN subjects sub ON sub.id = tsa.subject_id
+             INNER JOIN semesters sem ON sem.id = sub.semester_id
+             INNER JOIN programmes p ON p.id = sem.programme_id
+             WHERE tsa.teacher_id = $1
+             ORDER BY p.regulation DESC, p.name ASC, sem.semester_number ASC, sub.code ASC`,
+            [req.user.id]
+          );
     res.json({ items: rows });
   } catch (err) {
     next(err);

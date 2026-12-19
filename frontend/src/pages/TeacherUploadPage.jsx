@@ -1,20 +1,26 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { WorkspaceLayout } from '../components/layout/WorkspaceLayout';
 import { Input, Select } from '../components/ui/Input';
 import { Button } from '../components/ui/Button';
 import { PdfDropzone } from '../components/PdfDropzone';
+import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 
 export function TeacherUploadPage() {
+  const { user } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const initialSubjectId = searchParams.get('subject') || '';
+
   const [subjects, setSubjects] = useState([]);
   const [modules, setModules] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [loadingInit, setLoadingInit] = useState(true);
 
   const [form, setForm] = useState({
-    subjectId: '',
+    subjectId: initialSubjectId,
     moduleId: '',
     categoryId: '',
     title: '',
@@ -27,8 +33,14 @@ export function TeacherUploadPage() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    api.teacherSubjects().then((d) => setSubjects(d.items || [])).catch(() => {});
-    api.categories().then((d) => setCategories(d.items || [])).catch(() => {});
+    setLoadingInit(true);
+    Promise.all([api.teacherSubjects(), api.categories()])
+      .then(([sData, cData]) => {
+        setSubjects(sData.items || []);
+        setCategories(cData.items || []);
+      })
+      .catch((err) => setServerError(err.message))
+      .finally(() => setLoadingInit(false));
   }, []);
 
   useEffect(() => {
@@ -86,6 +98,24 @@ export function TeacherUploadPage() {
 
         <h1 className="text-[28px] font-semibold tracking-[-0.02em] text-[#1D1D1F]">Upload PDF</h1>
 
+        {!loadingInit && (subjects.length === 0 || categories.length === 0) && (
+          <p className="text-[14px] text-[#6E6E73]">
+            {user?.role === 'admin' ? (
+              <>
+                Add subjects and types (Notes / PYQ) in{' '}
+                <Link to="/admin" className="font-medium text-[#0066CC] hover:underline">
+                  Admin
+                </Link>{' '}
+                first.
+              </>
+            ) : subjects.length === 0 ? (
+              'Ask an Admin to assign your subjects before uploading.'
+            ) : (
+              'Ask an Admin to add resource types (Notes / PYQ) before uploading.'
+            )}
+          </p>
+        )}
+
         <form
           onSubmit={handleSubmit}
           noValidate
@@ -99,10 +129,10 @@ export function TeacherUploadPage() {
               error={errors.subjectId}
               onChange={(e) => setForm({ ...form, subjectId: e.target.value, moduleId: '' })}
             >
-              <option value="">{subjects.length === 0 ? 'No subjects assigned' : 'Select'}</option>
+              <option value="">{subjects.length === 0 ? 'No subjects yet' : 'Select'}</option>
               {subjects.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.code} — {s.name}
+                  {s.programmeName} · {s.semesterName} · {s.code} — {s.name}
                 </option>
               ))}
             </Select>
@@ -114,10 +144,10 @@ export function TeacherUploadPage() {
               value={form.moduleId}
               onChange={(e) => setForm({ ...form, moduleId: e.target.value })}
             >
-              <option value="">{modules.length === 0 ? 'None' : 'Not linked'}</option>
+              <option value="">{modules.length === 0 ? 'None' : 'All / General'}</option>
               {modules.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.title}
+                  M{m.moduleNumber} · {m.title}
                 </option>
               ))}
             </Select>
@@ -131,7 +161,7 @@ export function TeacherUploadPage() {
               error={errors.categoryId}
               onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
             >
-              <option value="">{categories.length === 0 ? 'Notes / PYQ' : 'Select'}</option>
+              <option value="">{categories.length === 0 ? 'No types yet' : 'Select'}</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}

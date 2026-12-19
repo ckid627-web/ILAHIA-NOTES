@@ -84,13 +84,22 @@ export const api = {
   adminTeachers: () => apiRequest('/admin/teachers'),
   updateTeacherStatus: (id, payload) =>
     apiRequest(`/admin/teachers/${id}/status`, { method: 'PATCH', body: payload }),
+  adminAssignments: () => apiRequest('/admin/assignments'),
   assignSubject: (payload) => apiRequest('/admin/assignments', { method: 'POST', body: payload }),
+  removeAssignment: (teacherId, subjectId) =>
+    apiRequest(`/admin/assignments/${teacherId}/${subjectId}`, { method: 'DELETE' }),
   createCollege: (payload) => apiRequest('/admin/colleges', { method: 'POST', body: payload }),
+  deleteCollege: (id) => apiRequest(`/admin/colleges/${id}`, { method: 'DELETE' }),
   createProgramme: (payload) => apiRequest('/admin/programmes', { method: 'POST', body: payload }),
+  deleteProgramme: (id) => apiRequest(`/admin/programmes/${id}`, { method: 'DELETE' }),
   createSemester: (payload) => apiRequest('/admin/semesters', { method: 'POST', body: payload }),
+  deleteSemester: (id) => apiRequest(`/admin/semesters/${id}`, { method: 'DELETE' }),
   createSubject: (payload) => apiRequest('/admin/subjects', { method: 'POST', body: payload }),
+  deleteSubject: (id) => apiRequest(`/admin/subjects/${id}`, { method: 'DELETE' }),
   createModule: (payload) => apiRequest('/admin/modules', { method: 'POST', body: payload }),
+  deleteModule: (id) => apiRequest(`/admin/modules/${id}`, { method: 'DELETE' }),
   createCategory: (payload) => apiRequest('/admin/categories', { method: 'POST', body: payload }),
+  deleteCategory: (id) => apiRequest(`/admin/categories/${id}`, { method: 'DELETE' }),
   adminResources: () => apiRequest('/admin/resources'),
   adminDeleteResource: (id) => apiRequest(`/admin/resources/${id}`, { method: 'DELETE' }),
 };

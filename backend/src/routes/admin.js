@@ -101,6 +101,33 @@ router.patch('/teachers/:id/status', async (req, res, next) => {
   }
 });
 
+// GET /api/admin/assignments — List all teacher-subject assignments
+router.get('/assignments', async (_req, res, next) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT
+         tsa.teacher_id AS "teacherId",
+         tsa.subject_id AS "subjectId",
+         u.full_name AS "teacherName",
+         u.email AS "teacherEmail",
+         sub.code AS "subjectCode",
+         sub.name AS "subjectName",
+         sem.name AS "semesterName",
+         p.name AS "programmeName",
+         p.regulation
+       FROM teacher_subject_assignments tsa
+       INNER JOIN users u ON u.id = tsa.teacher_id
+       INNER JOIN subjects sub ON sub.id = tsa.subject_id
+       INNER JOIN semesters sem ON sem.id = sub.semester_id
+       INNER JOIN programmes p ON p.id = sem.programme_id
+       ORDER BY u.full_name ASC, p.name ASC, sem.semester_number ASC, sub.code ASC`
+    );
+    res.json({ items: rows });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // POST /api/admin/assignments — Assign a teacher to a subject
 router.post('/assignments', async (req, res, next) => {
   try {
@@ -246,6 +273,32 @@ router.post('/categories', async (req, res, next) => {
     next(err);
   }
 });
+
+// Delete helpers for academic structure (DB foreign keys block deleting non-empty items)
+function addDeleteRoute(path, table, label) {
+  router.delete(path, async (req, res, next) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        throw new AppError(400, `Invalid ${label} ID.`);
+      }
+      const result = await pool.query(`DELETE FROM ${table} WHERE id = $1`, [id]);
+      if (result.rowCount === 0) {
+        throw new AppError(404, `${label} not found.`);
+      }
+      res.status(204).end();
+    } catch (err) {
+      next(err);
+    }
+  });
+}
+
+addDeleteRoute('/colleges/:id', 'colleges', 'College');
+addDeleteRoute('/programmes/:id', 'programmes', 'Class');
+addDeleteRoute('/semesters/:id', 'semesters', 'Semester');
+addDeleteRoute('/subjects/:id', 'subjects', 'Subject');
+addDeleteRoute('/modules/:id', 'modules', 'Module');
+addDeleteRoute('/categories/:id', 'resource_categories', 'Type');
 
 // --- 3. Uploads Oversight ---
 
