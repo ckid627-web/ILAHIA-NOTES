@@ -12,6 +12,7 @@ import {
   Pencil,
   Plus,
   Trash2,
+  X,
 } from 'lucide-react';
 import { WorkspaceLayout } from '../components/layout/WorkspaceLayout';
 import { Button } from '../components/ui/Button';
@@ -26,6 +27,7 @@ import {
   SUBJECT_BADGE_COLORS,
   formatBytes,
   getTabMeta,
+  isNotesCategory,
   matchesTabCategory,
   normalizeTabKey,
 } from '../utils/academicMeta';
@@ -43,9 +45,11 @@ export function TeacherDashboardPage() {
   const [uploadsFilter, setUploadsFilter] = useState('all');
   const [subjects, setSubjects] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [selectedScheme, setSelectedScheme] = useState('');
 
   const [subjectModules, setSubjectModules] = useState([]);
   const [subjectFiles, setSubjectFiles] = useState([]);
+  const [showAddModule, setShowAddModule] = useState(false);
   const [moduleForm, setModuleForm] = useState({ moduleNumber: '', title: '' });
 
   const [loading, setLoading] = useState(true);
@@ -107,11 +111,28 @@ export function TeacherDashboardPage() {
   useEffect(() => {
     if (selectedSubjectId) {
       loadSubjectDetail(selectedSubjectId);
+      setShowAddModule(false);
     } else {
       setSubjectModules([]);
       setSubjectFiles([]);
     }
   }, [selectedSubjectId]);
+
+  const schemes = useMemo(() => {
+    const unique = [...new Set(subjects.map((s) => s.regulation).filter(Boolean))];
+    return unique.sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+  }, [subjects]);
+
+  const activeScheme =
+    selectedScheme && schemes.includes(selectedScheme) ? selectedScheme : schemes[0] || '';
+
+  const visibleSubjects = useMemo(
+    () =>
+      activeScheme && schemes.length > 1
+        ? subjects.filter((s) => s.regulation === activeScheme)
+        : subjects,
+    [subjects, activeScheme, schemes.length]
+  );
 
   const selectedSubject = subjects.find((s) => String(s.id) === String(selectedSubjectId));
 
@@ -132,6 +153,11 @@ export function TeacherDashboardPage() {
     if (uploadsFilter === 'all') return uploads;
     return uploads.filter((r) => matchesTabCategory(uploadsFilter, r.categoryName));
   }, [uploads, uploadsFilter]);
+
+  const editCategoryName = useMemo(
+    () => categories.find((c) => String(c.id) === String(editForm.categoryId))?.name || '',
+    [categories, editForm.categoryId]
+  );
 
   const openEdit = async (item) => {
     setError('');
@@ -163,7 +189,7 @@ export function TeacherDashboardPage() {
     try {
       await api.updateUpload(editTarget.id, {
         title: editForm.title.trim(),
-        moduleId: editForm.moduleId ? Number(editForm.moduleId) : null,
+        moduleId: isNotesCategory(editCategoryName) && editForm.moduleId ? Number(editForm.moduleId) : null,
         categoryId: Number(editForm.categoryId),
         academicYear: editForm.academicYear.trim() || null,
       });
@@ -192,6 +218,7 @@ export function TeacherDashboardPage() {
         title: moduleForm.title.trim(),
       });
       setModuleForm({ moduleNumber: '', title: '' });
+      setShowAddModule(false);
       setMessage('Module added.');
       await loadSubjectDetail(selectedSubjectId, true);
     } catch (err) {
@@ -224,7 +251,7 @@ export function TeacherDashboardPage() {
   const renderFileCard = (item, showUploader = false) => (
     <div
       key={item.id}
-      className="flex items-center justify-between gap-4 rounded-[16px] border border-[#E5E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
+      className="flex items-center justify-between gap-4 rounded-[16px] border border-[#E5E5EA] bg-white px-6 py-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-colors hover:border-[#D2D2D7]"
     >
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
@@ -235,11 +262,11 @@ export function TeacherDashboardPage() {
         </div>
         <Link
           to={`/resources/${item.id}`}
-          className="mt-2 block truncate text-[15px] font-semibold text-[#1D1D1F] hover:text-[#0066CC]"
+          className="mt-2.5 block truncate text-[16px] font-semibold leading-[1.28] tracking-[-0.014em] text-[#1D1D1F] hover:text-[#0066CC]"
         >
           {item.title}
         </Link>
-        <p className="mt-0.5 text-[12px] text-[#6E6E73]">
+        <p className="mt-1 text-[13px] text-[#6E6E73]">
           {item.subjectCode}
           {item.moduleTitle ? ` · M${item.moduleNumber} ${item.moduleTitle}` : ''}
           {item.academicYear ? ` · ${item.academicYear}` : ''}
@@ -322,37 +349,72 @@ export function TeacherDashboardPage() {
             )}
           </div>
         ) : (
-          <div
-            role="tablist"
-            aria-label="Teacher sections"
-            className="inline-flex gap-1 rounded-full bg-[#EBEBED] p-1"
-          >
-            {[
-              { key: 'subjects', label: 'Subjects' },
-              { key: 'uploads', label: 'My Uploads' },
-            ].map((item) => {
-              const active = mainTab === item.key;
-              return (
-                <button
-                  key={item.key}
-                  role="tab"
-                  type="button"
-                  aria-selected={active}
-                  onClick={() => {
-                    setError('');
-                    setMessage('');
-                    setSearchParams(item.key === 'uploads' ? { tab: 'uploads' } : {});
-                  }}
-                  className={`rounded-full px-5 py-1.5 text-[13px] font-medium transition-all ${
-                    active
-                      ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
-                      : 'text-[#6E6E73] hover:text-[#1D1D1F]'
-                  }`}
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div
+              role="tablist"
+              aria-label="Teacher sections"
+              className="inline-flex gap-1 rounded-full bg-[#EBEBED] p-1"
+            >
+              {[
+                { key: 'subjects', label: 'Subjects' },
+                { key: 'uploads', label: 'My Uploads' },
+              ].map((item) => {
+                const active = mainTab === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    role="tab"
+                    type="button"
+                    aria-selected={active}
+                    onClick={() => {
+                      setError('');
+                      setMessage('');
+                      setSearchParams(item.key === 'uploads' ? { tab: 'uploads' } : {});
+                    }}
+                    className={`rounded-full px-5 py-1.5 text-[13px] font-semibold tracking-[-0.012em] transition-all ${
+                      active
+                        ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                        : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {mainTab === 'subjects' && schemes.length > 1 && (
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="text-[12px] font-semibold tracking-[0.05em] text-[#6E6E73] uppercase">
+                  Scheme
+                </span>
+                <div
+                  role="tablist"
+                  aria-label="Select scheme"
+                  className="inline-flex flex-wrap gap-1 rounded-full bg-[#EBEBED] p-1"
                 >
-                  {item.label}
-                </button>
-              );
-            })}
+                  {schemes.map((scheme) => {
+                    const active = scheme === activeScheme;
+                    return (
+                      <button
+                        key={scheme}
+                        role="tab"
+                        type="button"
+                        aria-selected={active}
+                        onClick={() => setSelectedScheme(scheme)}
+                        className={`rounded-full px-4 py-1.5 text-[13px] font-semibold tracking-[-0.012em] whitespace-nowrap transition-all ${
+                          active
+                            ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                            : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                        }`}
+                      >
+                        {scheme}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -373,44 +435,30 @@ export function TeacherDashboardPage() {
           loadingDetail ? (
             <div className="py-12 text-center text-[14px] text-[#6E6E73]">Loading...</div>
           ) : (
-            <div className="space-y-6">
-              {/* Calm dark summary strip (DESIGN.MD --bg-inverse) */}
-              <div className="security-band-bg grid grid-cols-3 divide-x divide-white/15 rounded-[16px] px-6 py-7 text-center text-[#F5F5F7]">
-                <div>
-                  <p className="text-[30px] font-semibold leading-[1.08] tracking-[-0.03em] tabular-nums sm:text-[34px]">
-                    {subjectModules.length}
-                  </p>
-                  <p className="mt-1.5 text-[11px] font-medium tracking-[0.08em] text-[#A1A1A6] uppercase">
-                    Modules
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[30px] font-semibold leading-[1.08] tracking-[-0.03em] tabular-nums sm:text-[34px]">
-                    {subjectCounts.notes}
-                  </p>
-                  <p className="mt-1.5 text-[11px] font-medium tracking-[0.08em] text-[#A1A1A6] uppercase">
-                    Notes
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[30px] font-semibold leading-[1.08] tracking-[-0.03em] tabular-nums sm:text-[34px]">
-                    {subjectCounts.qp}
-                  </p>
-                  <p className="mt-1.5 text-[11px] font-medium tracking-[0.08em] text-[#A1A1A6] uppercase">
-                    QPs
-                  </p>
-                </div>
+            <div className="space-y-8">
+              {/* Calm 4-stat summary strip matching the 4 tabs */}
+              <div className="security-band-bg grid grid-cols-2 gap-y-5 divide-white/15 rounded-[16px] px-6 py-7 text-center text-[#F5F5F7] sm:grid-cols-4 sm:gap-y-0 sm:divide-x">
+                {RESOURCE_TABS.map((t) => (
+                  <div key={t.key}>
+                    <p className="text-[30px] font-semibold leading-[1.08] tracking-[-0.03em] tabular-nums sm:text-[34px]">
+                      {subjectCounts[t.key] || 0}
+                    </p>
+                    <p className="mt-1.5 text-[11px] font-medium tracking-[0.08em] text-[#A1A1A6] uppercase">
+                      {t.key === 'qp' ? 'QPs' : t.label}
+                    </p>
+                  </div>
+                ))}
               </div>
 
-              {/* Files section: Notes / Question Papers / Syllabus / Timetable toggle */}
-              <section className="space-y-4">
+              {/* Files section: Notes / Question Papers / Syllabus / Timetable */}
+              <section className="space-y-5">
                 <div className="inline-flex max-w-full flex-wrap gap-1 rounded-full bg-[#EBEBED] p-1">
                   {RESOURCE_TABS.map((t) => (
                     <button
                       key={t.key}
                       type="button"
                       onClick={() => setSearchParams({ subject: selectedSubjectId, tab: t.key })}
-                      className={`rounded-full px-4 py-1 text-[13px] font-medium tracking-[-0.01em] whitespace-nowrap transition-all ${
+                      className={`rounded-full px-4 py-1.5 text-[13px] font-medium tracking-[-0.01em] whitespace-nowrap transition-all ${
                         subjectFileTab === t.key
                           ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
                           : 'text-[#6E6E73] hover:text-[#1D1D1F]'
@@ -435,82 +483,106 @@ export function TeacherDashboardPage() {
                     }
                   />
                 ) : (
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                     {displayedSubjectFiles.map((item) => renderFileCard(item, true))}
                   </div>
                 )}
               </section>
 
-              {/* Modules section */}
-              <section className="space-y-3">
-                <h2 className="text-[17px] font-semibold text-[#1D1D1F]">Modules</h2>
-
-                <form
-                  onSubmit={handleAddModule}
-                  className="grid grid-cols-1 gap-3 rounded-[16px] border border-[#E5E5EA] bg-white p-4 sm:grid-cols-[120px_1fr_auto] sm:items-end"
-                >
-                  <Input
-                    compact
-                    type="number"
-                    min={1}
-                    label="Module #"
-                    placeholder="1"
-                    value={moduleForm.moduleNumber}
-                    onChange={(e) =>
-                      setModuleForm({ ...moduleForm, moduleNumber: e.target.value })
-                    }
-                  />
-                  <Input
-                    compact
-                    label="Module title"
-                    placeholder="Title"
-                    value={moduleForm.title}
-                    onChange={(e) => setModuleForm({ ...moduleForm, title: e.target.value })}
-                  />
-                  <Button type="submit" size="sm" className="h-[38px]">
-                    <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-                    Add
-                  </Button>
-                </form>
-
-                {subjectModules.length === 0 ? (
-                  <EmptyState icon={Layers} title="No modules yet" />
-                ) : (
-                  <div className="overflow-hidden rounded-[14px] border border-[#E5E5EA] bg-white">
-                    {subjectModules.map((m) => (
-                      <div
-                        key={m.id}
-                        className="flex items-center justify-between gap-4 border-b border-[#E5E5EA] px-5 py-3.5 last:border-b-0"
-                      >
-                        <div className="flex items-center gap-3">
-                          <span className="inline-flex h-7 min-w-7 items-center justify-center rounded-[8px] bg-[#F5F5F7] px-2 font-mono text-[12px] font-semibold text-[#1D1D1F] tabular-nums">
-                            M{m.moduleNumber}
-                          </span>
-                          <span className="text-[15px] font-medium text-[#1D1D1F]">{m.title}</span>
-                        </div>
-                        <button
-                          type="button"
-                          aria-label={`Delete module ${m.title}`}
-                          onClick={() =>
-                            setDeleteTarget({
-                              kind: 'module',
-                              id: m.id,
-                              label: `M${m.moduleNumber} ${m.title}`,
-                            })
-                          }
-                          className="flex h-8 w-8 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#FEF3F2] hover:text-[#B42318]"
-                        >
-                          <Trash2 className="h-4 w-4" strokeWidth={1.75} />
-                        </button>
-                      </div>
-                    ))}
+              {/* Modules section — shown only on Notes tab, with clean toggle form */}
+              {subjectFileTab === 'notes' && (
+                <section className="space-y-4 border-t border-[#E5E5EA] pt-7">
+                  <div className="flex items-center justify-between gap-3">
+                    <h2 className="text-[18px] font-semibold tracking-[-0.018em] text-[#1D1D1F]">
+                      Modules ({subjectModules.length})
+                    </h2>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setShowAddModule((prev) => !prev)}
+                    >
+                      {showAddModule ? (
+                        <>
+                          <X className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                          Close
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                          Add module
+                        </>
+                      )}
+                    </Button>
                   </div>
-                )}
-              </section>
+
+                  {showAddModule && (
+                    <form
+                      onSubmit={handleAddModule}
+                      className="grid grid-cols-1 gap-3 rounded-[16px] border border-[#E5E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] sm:grid-cols-[120px_1fr_auto] sm:items-end"
+                    >
+                      <Input
+                        compact
+                        type="number"
+                        min={1}
+                        label="Module #"
+                        placeholder="1"
+                        value={moduleForm.moduleNumber}
+                        onChange={(e) =>
+                          setModuleForm({ ...moduleForm, moduleNumber: e.target.value })
+                        }
+                      />
+                      <Input
+                        compact
+                        label="Module title"
+                        placeholder="Title"
+                        value={moduleForm.title}
+                        onChange={(e) => setModuleForm({ ...moduleForm, title: e.target.value })}
+                      />
+                      <Button type="submit" size="sm" className="h-[38px]">
+                        Add
+                      </Button>
+                    </form>
+                  )}
+
+                  {subjectModules.length === 0 ? (
+                    <EmptyState icon={Layers} title="No modules yet" />
+                  ) : (
+                    <div className="overflow-hidden rounded-[16px] border border-[#E5E5EA] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+                      {subjectModules.map((m) => (
+                        <div
+                          key={m.id}
+                          className="flex items-center justify-between gap-4 border-b border-[#E5E5EA] px-6 py-4 last:border-b-0"
+                        >
+                          <div className="flex items-center gap-3.5">
+                            <span className="inline-flex h-7 min-w-8 items-center justify-center rounded-[8px] bg-[#F5F5F7] px-2 font-mono text-[12px] font-semibold text-[#1D1D1F] tabular-nums">
+                              M{m.moduleNumber}
+                            </span>
+                            <span className="text-[15px] font-medium text-[#1D1D1F]">{m.title}</span>
+                          </div>
+                          <button
+                            type="button"
+                            aria-label={`Delete module ${m.title}`}
+                            onClick={() =>
+                              setDeleteTarget({
+                                kind: 'module',
+                                id: m.id,
+                                label: `M${m.moduleNumber} ${m.title}`,
+                              })
+                            }
+                            className="flex h-8 w-8 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#FEF3F2] hover:text-[#B42318]"
+                          >
+                            <Trash2 className="h-4 w-4" strokeWidth={1.75} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              )}
             </div>
           )
         ) : mainTab === 'subjects' ? (
-          subjects.length === 0 ? (
+          visibleSubjects.length === 0 ? (
             <EmptyState
               icon={BookOpen}
               title={user?.role === 'admin' ? 'No subjects added yet' : 'No subjects assigned'}
@@ -524,7 +596,7 @@ export function TeacherDashboardPage() {
             />
           ) : (
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-              {subjects.map((s, idx) => {
+              {visibleSubjects.map((s, idx) => {
                 const badgeBg = SUBJECT_BADGE_COLORS[idx % SUBJECT_BADGE_COLORS.length];
                 const letter = String(s.name || s.code || '?').trim().charAt(0).toUpperCase();
                 return (
@@ -576,14 +648,14 @@ export function TeacherDashboardPage() {
             </div>
           )
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-5">
             <div className="inline-flex max-w-full flex-wrap gap-1 rounded-full bg-[#EBEBED] p-1">
               {[{ key: 'all', label: 'All' }, ...RESOURCE_TABS].map((f) => (
                 <button
                   key={f.key}
                   type="button"
                   onClick={() => setUploadsFilter(f.key)}
-                  className={`rounded-full px-4 py-1 text-[13px] font-medium tracking-[-0.01em] whitespace-nowrap transition-all ${
+                  className={`rounded-full px-4 py-1.5 text-[13px] font-medium tracking-[-0.01em] whitespace-nowrap transition-all ${
                     uploadsFilter === f.key
                       ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
                       : 'text-[#6E6E73] hover:text-[#1D1D1F]'
@@ -605,7 +677,7 @@ export function TeacherDashboardPage() {
                 }
               />
             ) : (
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                 {filteredUploads.map((item) => renderFileCard(item, false))}
               </div>
             )}
@@ -634,7 +706,7 @@ export function TeacherDashboardPage() {
                 </option>
               ))}
             </Select>
-            {editModules.length > 0 && (
+            {isNotesCategory(editCategoryName) && editModules.length > 0 && (
               <Select
                 label="Module"
                 optional

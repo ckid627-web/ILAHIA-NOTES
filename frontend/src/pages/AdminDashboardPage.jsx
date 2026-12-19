@@ -32,11 +32,12 @@ import {
   formatBytes,
   getBranchMeta,
   getTabMeta,
+  isNotesCategory,
   matchesTabCategory,
 } from '../utils/academicMeta';
 
 const TABS = [
-  { key: 'structure', label: 'Branches & Subjects' },
+  { key: 'structure', label: 'Branches' },
   { key: 'teachers', label: 'Teachers' },
   { key: 'uploads', label: 'Uploads' },
 ];
@@ -66,7 +67,7 @@ export function AdminDashboardPage() {
   const [modules, setModules] = useState([]);
   const [categories, setCategories] = useState([]);
 
-  // Drill-down selection (auto-selects single college so Branches open immediately!)
+  // Drill-down state (mirrors Student Library directly)
   const [selectedCollegeId, setSelectedCollegeId] = useState('');
   const [selectedScheme, setSelectedScheme] = useState('');
   const [selectedProgrammeId, setSelectedProgrammeId] = useState('');
@@ -75,9 +76,14 @@ export function AdminDashboardPage() {
   const [subjectFileTab, setSubjectFileTab] = useState('notes');
   const [uploadsFilter, setUploadsFilter] = useState('all');
 
-  // Compact toggle for secondary management controls
+  // Toggleable forms (hidden by default so every screen stays clean & direct)
   const [showAddCollege, setShowAddCollege] = useState(false);
   const [showManageTypes, setShowManageTypes] = useState(false);
+  const [showAddBranch, setShowAddBranch] = useState(false);
+  const [showAddSemester, setShowAddSemester] = useState(false);
+  const [showAddSubject, setShowAddSubject] = useState(false);
+  const [showAddModule, setShowAddModule] = useState(false);
+  const [showAssignForm, setShowAssignForm] = useState(false);
 
   // Forms
   const [collegeForm, setCollegeForm] = useState({ name: '', code: '' });
@@ -160,7 +166,6 @@ export function AdminDashboardPage() {
     };
   }, []);
 
-  // Ensure a college stays selected if one exists and none is picked
   useEffect(() => {
     if (!selectedCollegeId && colleges.length >= 1) {
       setSelectedCollegeId(String(colleges[0].id));
@@ -268,18 +273,22 @@ export function AdminDashboardPage() {
     });
   }, [resources, uploadQuery, uploadsFilter]);
 
+  const editCategoryName = useMemo(
+    () => categories.find((c) => String(c.id) === String(editForm.categoryId))?.name || '',
+    [categories, editForm.categoryId]
+  );
+
   const openEdit = (item) => {
     const matchedSub = subjects.find((s) => s.code === item.subjectCode);
     const matchedCat = categories.find((c) => c.name === item.categoryName);
-    setEditTarget({ ...item, resolvedSubjectId: item.subjectId || matchedSub?.id });
+    setEditTarget({
+      ...item,
+      resolvedSubjectId: matchedSub?.id || null,
+    });
     setEditForm({
       title: item.title || '',
       moduleId: item.moduleId ? String(item.moduleId) : '',
-      categoryId: item.categoryId
-        ? String(item.categoryId)
-        : matchedCat
-        ? String(matchedCat.id)
-        : '',
+      categoryId: matchedCat ? String(matchedCat.id) : '',
       academicYear: item.academicYear || '',
     });
   };
@@ -287,7 +296,7 @@ export function AdminDashboardPage() {
   const handleSaveEdit = async (e) => {
     e.preventDefault();
     if (!editTarget || !editForm.title.trim() || !editForm.categoryId) {
-      setError('Enter a title and select a type.');
+      setError('Enter a valid title and type.');
       return;
     }
     setSavingEdit(true);
@@ -296,8 +305,9 @@ export function AdminDashboardPage() {
     try {
       await api.updateUpload(editTarget.id, {
         title: editForm.title.trim(),
+        moduleId:
+          isNotesCategory(editCategoryName) && editForm.moduleId ? Number(editForm.moduleId) : null,
         categoryId: Number(editForm.categoryId),
-        moduleId: editForm.moduleId ? Number(editForm.moduleId) : null,
         academicYear: editForm.academicYear.trim() || null,
       });
       setEditTarget(null);
@@ -315,24 +325,15 @@ export function AdminDashboardPage() {
     const { type, id, label } = deleteTarget;
     setDeleteTarget(null);
     const refreshMap = {
-      college: ['colleges'],
-      programme: ['programmes'],
-      semester: ['semesters'],
-      subject: ['subjects'],
+      programme: ['programmes', 'semesters', 'subjects', 'modules'],
+      semester: ['semesters', 'subjects', 'modules'],
+      subject: ['subjects', 'semesters', 'modules', 'assignments'],
       module: ['modules'],
       category: ['categories'],
-      resource: ['resources', 'programmes', 'semesters', 'subjects'],
+      resource: ['resources', 'programmes', 'subjects'],
     };
     await runAction(async () => {
-      if (type === 'college') {
-        await api.deleteCollege(id);
-        if (String(selectedCollegeId) === String(id)) {
-          setSelectedCollegeId('');
-          setSelectedProgrammeId('');
-          setSelectedSemesterId('');
-          setSelectedSubjectId('');
-        }
-      } else if (type === 'programme') {
+      if (type === 'programme') {
         await api.deleteProgramme(id);
         if (String(selectedProgrammeId) === String(id)) {
           setSelectedProgrammeId('');
@@ -368,12 +369,25 @@ export function AdminDashboardPage() {
     [modules, editTarget]
   );
 
+  const headingTitle =
+    tab === 'teachers'
+      ? 'Teachers'
+      : tab === 'uploads'
+      ? 'Uploads'
+      : selectedSubject
+      ? selectedSubject.name
+      : selectedSemester
+      ? selectedSemester.name
+      : selectedProgramme
+      ? selectedProgramme.name
+      : 'Admin';
+
   return (
     <WorkspaceLayout>
       <div className="space-y-8">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h1 className="text-[32px] font-semibold leading-[1.12] tracking-[-0.028em] text-[#1D1D1F] sm:text-[38px]">
-            Admin
+            {headingTitle}
           </h1>
           <Button
             to={
@@ -384,7 +398,7 @@ export function AdminDashboardPage() {
             size="sm"
           >
             <FileUp className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-            Upload PDF
+            Upload {selectedSubjectId ? subjectTabMeta.short : 'PDF'}
           </Button>
         </div>
 
@@ -408,7 +422,7 @@ export function AdminDashboardPage() {
                     setMessage('');
                     setError('');
                   }}
-                  className={`rounded-full px-5 py-1.5 text-[13px] font-medium whitespace-nowrap transition-all ${
+                  className={`rounded-full px-5 py-1.5 text-[13px] font-semibold tracking-[-0.012em] whitespace-nowrap transition-all ${
                     active
                       ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
                       : 'text-[#6E6E73] hover:text-[#1D1D1F]'
@@ -420,7 +434,7 @@ export function AdminDashboardPage() {
             })}
           </div>
 
-          {tab === 'structure' && (
+          {tab === 'structure' && !selectedProgrammeId && (
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -438,6 +452,22 @@ export function AdminDashboardPage() {
               </button>
             </div>
           )}
+
+          {tab === 'teachers' && (
+            <Button size="sm" variant="outline" onClick={() => setShowAssignForm((p) => !p)}>
+              {showAssignForm ? (
+                <>
+                  <X className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                  Close
+                </>
+              ) : (
+                <>
+                  <Plus className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                  Assign subject
+                </>
+              )}
+            </Button>
+          )}
         </div>
 
         {error && (
@@ -454,10 +484,10 @@ export function AdminDashboardPage() {
         {loading ? (
           <div className="py-12 text-center text-[14px] text-[#6E6E73]">Loading...</div>
         ) : tab === 'structure' ? (
-          <div className="space-y-5">
+          <div className="space-y-6">
             {/* Optional compact Types panel */}
-            {showManageTypes && (
-              <div className="rounded-[16px] border border-[#E5E5EA] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+            {showManageTypes && !selectedProgrammeId && (
+              <div className="rounded-[16px] border border-[#E5E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap gap-2">
                     {categories.map((cat) => (
@@ -509,10 +539,10 @@ export function AdminDashboardPage() {
               </div>
             )}
 
-            {/* Optional Add College panel (or when no colleges exist yet) */}
-            {(showAddCollege || colleges.length === 0) && (
+            {/* Optional Add College panel */}
+            {(showAddCollege || colleges.length === 0) && !selectedProgrammeId && (
               <form
-                className="grid grid-cols-1 gap-3 rounded-[16px] border border-[#E5E5EA] bg-white p-4 sm:grid-cols-[1fr_140px_auto] sm:items-end"
+                className="grid grid-cols-1 gap-3 rounded-[16px] border border-[#E5E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] sm:grid-cols-[1fr_140px_auto] sm:items-end"
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (!collegeForm.name.trim()) {
@@ -528,7 +558,7 @@ export function AdminDashboardPage() {
               >
                 <Input
                   compact
-                  label="Add college"
+                  label="College"
                   placeholder="College name"
                   value={collegeForm.name}
                   onChange={(e) => setCollegeForm({ ...collegeForm, name: e.target.value })}
@@ -542,14 +572,13 @@ export function AdminDashboardPage() {
                   onChange={(e) => setCollegeForm({ ...collegeForm, code: e.target.value })}
                 />
                 <Button type="submit" size="sm" className="h-[38px]">
-                  <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
                   Add
                 </Button>
               </form>
             )}
 
             {/* College switcher pills only if more than 1 college exists */}
-            {colleges.length > 1 && (
+            {colleges.length > 1 && !selectedProgrammeId && (
               <div className="flex flex-wrap gap-2">
                 {colleges.map((c) => (
                   <button
@@ -573,13 +602,16 @@ export function AdminDashboardPage() {
               </div>
             )}
 
-            {/* Back & Context Pills (exact match with Student page!) */}
+            {/* Back & Context Pills (exact match with Student Library) */}
             {(selectedProgrammeId || selectedSemesterId || selectedSubjectId) && (
               <div className="flex flex-wrap items-center gap-2">
                 {selectedSubjectId ? (
                   <button
                     type="button"
-                    onClick={() => setSelectedSubjectId('')}
+                    onClick={() => {
+                      setSelectedSubjectId('');
+                      setShowAddModule(false);
+                    }}
                     className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D2D2D7] bg-white px-3.5 text-[13px] font-medium text-[#0066CC] hover:border-[#86868B] hover:bg-[#F5F5F7]"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
@@ -588,7 +620,10 @@ export function AdminDashboardPage() {
                 ) : selectedSemesterId ? (
                   <button
                     type="button"
-                    onClick={() => setSelectedSemesterId('')}
+                    onClick={() => {
+                      setSelectedSemesterId('');
+                      setShowAddSubject(false);
+                    }}
                     className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D2D2D7] bg-white px-3.5 text-[13px] font-medium text-[#0066CC] hover:border-[#86868B] hover:bg-[#F5F5F7]"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
@@ -597,7 +632,10 @@ export function AdminDashboardPage() {
                 ) : (
                   <button
                     type="button"
-                    onClick={() => setSelectedProgrammeId('')}
+                    onClick={() => {
+                      setSelectedProgrammeId('');
+                      setShowAddSemester(false);
+                    }}
                     className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D2D2D7] bg-white px-3.5 text-[13px] font-medium text-[#0066CC] hover:border-[#86868B] hover:bg-[#F5F5F7]"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
@@ -616,96 +654,116 @@ export function AdminDashboardPage() {
               </div>
             )}
 
-            {/* STEP 1: Branches (auto-opened directly for single college!) */}
+            {/* STEP 1: Branches */}
             {selectedCollegeId && !selectedProgrammeId && (
-              <div className="space-y-5">
-                {schemes.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span className="text-[12px] font-semibold tracking-[0.05em] text-[#6E6E73] uppercase">
-                      Scheme
-                    </span>
-                    <div
-                      role="tablist"
-                      aria-label="Select scheme"
-                      className="inline-flex flex-wrap gap-1 rounded-full bg-[#EBEBED] p-1"
-                    >
-                      {schemes.map((scheme) => {
-                        const active = scheme === activeScheme;
-                        return (
-                          <button
-                            key={scheme}
-                            role="tab"
-                            type="button"
-                            aria-selected={active}
-                            onClick={() => {
-                              setSelectedScheme(scheme);
-                              setProgrammeForm((prev) => ({ ...prev, regulation: scheme }));
-                            }}
-                            className={`rounded-full px-5 py-1.5 text-[13px] font-semibold tracking-[-0.012em] whitespace-nowrap transition-all ${
-                              active
-                                ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
-                                : 'text-[#6E6E73] hover:text-[#1D1D1F]'
-                            }`}
-                          >
-                            {scheme}
-                          </button>
-                        );
-                      })}
+              <div className="space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  {schemes.length > 0 ? (
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="text-[12px] font-semibold tracking-[0.05em] text-[#6E6E73] uppercase">
+                        Scheme
+                      </span>
+                      <div
+                        role="tablist"
+                        aria-label="Select scheme"
+                        className="inline-flex flex-wrap gap-1 rounded-full bg-[#EBEBED] p-1"
+                      >
+                        {schemes.map((scheme) => {
+                          const active = scheme === activeScheme;
+                          return (
+                            <button
+                              key={scheme}
+                              role="tab"
+                              type="button"
+                              aria-selected={active}
+                              onClick={() => {
+                                setSelectedScheme(scheme);
+                                setProgrammeForm((prev) => ({ ...prev, regulation: scheme }));
+                              }}
+                              className={`rounded-full px-5 py-1.5 text-[13px] font-semibold tracking-[-0.012em] whitespace-nowrap transition-all ${
+                                active
+                                  ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                                  : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                              }`}
+                            >
+                              {scheme}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  ) : (
+                    <div />
+                  )}
 
-                <form
-                  className="grid grid-cols-1 gap-3 rounded-[16px] border border-[#E5E5EA] bg-white p-4 sm:grid-cols-[1fr_180px_auto] sm:items-end"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (!programmeForm.name.trim() || !programmeForm.regulation.trim()) {
-                      setError('Enter both branch name and scheme.');
-                      return;
-                    }
-                    runAction(async () => {
-                      await api.createProgramme({
-                        collegeId: Number(selectedCollegeId),
-                        name: programmeForm.name.trim(),
-                        regulation: programmeForm.regulation.trim(),
-                      });
-                      setProgrammeForm({ name: '', regulation: programmeForm.regulation });
-                    }, 'Branch added.', ['programmes']);
-                  }}
-                >
-                  <Input
-                    compact
-                    label={`Add branch${selectedCollege?.code ? ` (${selectedCollege.code})` : ''}`}
-                    placeholder="e.g. IT"
-                    value={programmeForm.name}
-                    onChange={(e) => setProgrammeForm({ ...programmeForm, name: e.target.value })}
-                  />
-                  <Input
-                    compact
-                    label="Scheme"
-                    placeholder="2024 Scheme"
-                    value={programmeForm.regulation}
-                    onChange={(e) =>
-                      setProgrammeForm({ ...programmeForm, regulation: e.target.value })
-                    }
-                  />
-                  <Button type="submit" size="sm" className="h-[38px]">
-                    <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-                    Add
+                  <Button size="sm" variant="outline" onClick={() => setShowAddBranch((p) => !p)}>
+                    {showAddBranch ? (
+                      <>
+                        <X className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                        Close
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                        Add branch
+                      </>
+                    )}
                   </Button>
-                </form>
+                </div>
+
+                {showAddBranch && (
+                  <form
+                    className="grid grid-cols-1 gap-3 rounded-[16px] border border-[#E5E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] sm:grid-cols-[1fr_180px_auto] sm:items-end"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!programmeForm.name.trim() || !programmeForm.regulation.trim()) {
+                        setError('Enter both branch name and scheme.');
+                        return;
+                      }
+                      runAction(async () => {
+                        await api.createProgramme({
+                          collegeId: Number(selectedCollegeId),
+                          name: programmeForm.name.trim(),
+                          regulation: programmeForm.regulation.trim(),
+                        });
+                        setProgrammeForm({ name: '', regulation: programmeForm.regulation });
+                        setShowAddBranch(false);
+                      }, 'Branch added.', ['programmes']);
+                    }}
+                  >
+                    <Input
+                      compact
+                      label={`Branch${selectedCollege?.code ? ` (${selectedCollege.code})` : ''}`}
+                      placeholder="e.g. IT"
+                      value={programmeForm.name}
+                      onChange={(e) => setProgrammeForm({ ...programmeForm, name: e.target.value })}
+                    />
+                    <Input
+                      compact
+                      label="Scheme"
+                      placeholder="2024 Scheme"
+                      value={programmeForm.regulation}
+                      onChange={(e) =>
+                        setProgrammeForm({ ...programmeForm, regulation: e.target.value })
+                      }
+                    />
+                    <Button type="submit" size="sm" className="h-[38px]">
+                      Add
+                    </Button>
+                  </form>
+                )}
 
                 {visibleProgrammes.length === 0 ? (
                   <EmptyState icon={GraduationCap} title="No branches yet" />
                 ) : (
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                     {visibleProgrammes.map((p) => {
                       const meta = getBranchMeta(p.name, p.regulation);
                       const Icon = meta.icon;
                       return (
                         <div
                           key={p.id}
-                          className="group flex items-center justify-between gap-3 rounded-[16px] border border-[#E5E5EA] bg-white px-5 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-all hover:border-[#0071E3] hover:shadow-[0_4px_14px_rgba(0,0,0,0.06)]"
+                          className="group flex items-center justify-between gap-3 rounded-[16px] border border-[#E5E5EA] bg-white px-6 py-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-all hover:border-[#0071E3] hover:shadow-[0_4px_14px_rgba(0,0,0,0.06)]"
                         >
                           <button
                             type="button"
@@ -718,11 +776,13 @@ export function AdminDashboardPage() {
                               <Icon className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
                             </div>
                             <div className="min-w-0">
-                              <p className="truncate text-[16px] font-semibold text-[#1D1D1F]">
+                              <p className="truncate text-[17px] font-semibold leading-[1.28] tracking-[-0.016em] text-[#1D1D1F]">
                                 {p.name}
                               </p>
-                              <p className="truncate text-[13px] text-[#6E6E73]">{meta.full}</p>
-                              <span className="mt-1.5 inline-flex h-5 items-center rounded-full bg-[#EBF3FC] px-2.5 text-[11px] font-medium text-[#0055B3] tabular-nums">
+                              <p className="mt-0.5 truncate text-[13px] leading-[1.35] text-[#6E6E73]">
+                                {meta.full}
+                              </p>
+                              <span className="mt-2 inline-flex h-5 items-center rounded-full bg-[#EBF3FC] px-2.5 text-[11px] font-medium text-[#0055B3] tabular-nums">
                                 {fileCountLabel(p.fileCount)}
                               </span>
                             </div>
@@ -743,7 +803,7 @@ export function AdminDashboardPage() {
                               <Trash2 className="h-4 w-4" strokeWidth={1.75} />
                             </button>
                             <ChevronRight
-                              className="h-4 w-4 text-[#A1A1A6]"
+                              className="h-5 w-5 text-[#A1A1A6]"
                               strokeWidth={1.75}
                               aria-hidden="true"
                             />
@@ -756,62 +816,80 @@ export function AdminDashboardPage() {
               </div>
             )}
 
-            {/* STEP 2: Semesters (2-col cards matching Student page!) */}
+            {/* STEP 2: Semesters */}
             {selectedProgrammeId && !selectedSemesterId && (
-              <div className="space-y-4">
-                <form
-                  className="grid grid-cols-1 gap-3 rounded-[16px] border border-[#E5E5EA] bg-white p-4 sm:grid-cols-[130px_1fr_auto] sm:items-end"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (!semesterForm.semesterNumber || !semesterForm.name.trim()) {
-                      setError('Enter semester number and label.');
-                      return;
-                    }
-                    runAction(async () => {
-                      await api.createSemester({
-                        programmeId: Number(selectedProgrammeId),
-                        semesterNumber: Number(semesterForm.semesterNumber),
-                        name: semesterForm.name.trim(),
-                      });
-                      setSemesterForm({ semesterNumber: '', name: '' });
-                    }, 'Semester added.', ['semesters']);
-                  }}
-                >
-                  <Input
-                    compact
-                    type="number"
-                    min={1}
-                    max={10}
-                    label="Number"
-                    placeholder="1–10"
-                    value={semesterForm.semesterNumber}
-                    onChange={(e) =>
-                      setSemesterForm({ ...semesterForm, semesterNumber: e.target.value })
-                    }
-                  />
-                  <Input
-                    compact
-                    label="Label"
-                    placeholder="Semester label"
-                    value={semesterForm.name}
-                    onChange={(e) => setSemesterForm({ ...semesterForm, name: e.target.value })}
-                  />
-                  <Button type="submit" size="sm" className="h-[38px]">
-                    <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-                    Add
+              <div className="space-y-6">
+                <div className="flex justify-end">
+                  <Button size="sm" variant="outline" onClick={() => setShowAddSemester((p) => !p)}>
+                    {showAddSemester ? (
+                      <>
+                        <X className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                        Close
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                        Add semester
+                      </>
+                    )}
                   </Button>
-                </form>
+                </div>
+
+                {showAddSemester && (
+                  <form
+                    className="grid grid-cols-1 gap-3 rounded-[16px] border border-[#E5E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] sm:grid-cols-[130px_1fr_auto] sm:items-end"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!semesterForm.semesterNumber || !semesterForm.name.trim()) {
+                        setError('Enter semester number and label.');
+                        return;
+                      }
+                      runAction(async () => {
+                        await api.createSemester({
+                          programmeId: Number(selectedProgrammeId),
+                          semesterNumber: Number(semesterForm.semesterNumber),
+                          name: semesterForm.name.trim(),
+                        });
+                        setSemesterForm({ semesterNumber: '', name: '' });
+                        setShowAddSemester(false);
+                      }, 'Semester added.', ['semesters']);
+                    }}
+                  >
+                    <Input
+                      compact
+                      type="number"
+                      min={1}
+                      max={10}
+                      label="Number"
+                      placeholder="1–10"
+                      value={semesterForm.semesterNumber}
+                      onChange={(e) =>
+                        setSemesterForm({ ...semesterForm, semesterNumber: e.target.value })
+                      }
+                    />
+                    <Input
+                      compact
+                      label="Label"
+                      placeholder="Semester label"
+                      value={semesterForm.name}
+                      onChange={(e) => setSemesterForm({ ...semesterForm, name: e.target.value })}
+                    />
+                    <Button type="submit" size="sm" className="h-[38px]">
+                      Add
+                    </Button>
+                  </form>
+                )}
 
                 {visibleSemesters.length === 0 ? (
                   <EmptyState icon={Layers} title="No semesters yet" />
                 ) : (
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                     {visibleSemesters.map((s, idx) => {
                       const badgeBg = SEM_BADGE_COLORS[idx % SEM_BADGE_COLORS.length];
                       return (
                         <div
                           key={s.id}
-                          className="flex items-center justify-between gap-3 rounded-[16px] border border-[#E5E5EA] bg-white px-5 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-all hover:border-[#0071E3] hover:shadow-[0_4px_14px_rgba(0,0,0,0.06)]"
+                          className="flex items-center justify-between gap-3 rounded-[16px] border border-[#E5E5EA] bg-white px-6 py-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-all hover:border-[#0071E3] hover:shadow-[0_4px_14px_rgba(0,0,0,0.06)]"
                         >
                           <button
                             type="button"
@@ -824,10 +902,10 @@ export function AdminDashboardPage() {
                               S{s.semesterNumber}
                             </div>
                             <div className="min-w-0">
-                              <p className="truncate text-[16px] font-semibold text-[#1D1D1F]">
+                              <p className="truncate text-[17px] font-semibold leading-[1.28] tracking-[-0.016em] text-[#1D1D1F]">
                                 {s.name}
                               </p>
-                              <p className="text-[13px] text-[#6E6E73]">
+                              <p className="mt-0.5 text-[13px] leading-[1.35] text-[#6E6E73]">
                                 {SEM_SUBTITLES[s.semesterNumber] || ''} · {s.subjectCount || 0}{' '}
                                 subjects
                               </p>
@@ -845,7 +923,7 @@ export function AdminDashboardPage() {
                               <Trash2 className="h-4 w-4" strokeWidth={1.75} />
                             </button>
                             <ChevronRight
-                              className="h-4 w-4 text-[#A1A1A6]"
+                              className="h-5 w-5 text-[#A1A1A6]"
                               strokeWidth={1.75}
                               aria-hidden="true"
                             />
@@ -858,9 +936,9 @@ export function AdminDashboardPage() {
               </div>
             )}
 
-            {/* STEP 3: Subjects (Dark summary strip + 2-col cards!) */}
+            {/* STEP 3: Subjects */}
             {selectedSemesterId && !selectedSubjectId && (
-              <div className="space-y-5">
+              <div className="space-y-6">
                 <div className="security-band-bg grid grid-cols-3 divide-x divide-white/15 rounded-[16px] px-6 py-7 text-center text-[#F5F5F7]">
                   <div>
                     <p className="text-[30px] font-semibold leading-[1.08] tracking-[-0.03em] tabular-nums sm:text-[34px]">
@@ -889,48 +967,69 @@ export function AdminDashboardPage() {
                   </div>
                 </div>
 
-                <form
-                  className="grid grid-cols-1 gap-3 rounded-[16px] border border-[#E5E5EA] bg-white p-4 sm:grid-cols-[160px_1fr_auto] sm:items-end"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (!subjectForm.code.trim() || !subjectForm.name.trim()) {
-                      setError('Enter both subject code and name.');
-                      return;
-                    }
-                    runAction(async () => {
-                      await api.createSubject({
-                        semesterId: Number(selectedSemesterId),
-                        code: subjectForm.code.trim(),
-                        name: subjectForm.name.trim(),
-                      });
-                      setSubjectForm({ code: '', name: '' });
-                    }, 'Subject added.', ['subjects', 'semesters']);
-                  }}
-                >
-                  <Input
-                    compact
-                    label="Code"
-                    placeholder="Subject code"
-                    value={subjectForm.code}
-                    onChange={(e) => setSubjectForm({ ...subjectForm, code: e.target.value })}
-                  />
-                  <Input
-                    compact
-                    label="Subject name"
-                    placeholder="Subject title"
-                    value={subjectForm.name}
-                    onChange={(e) => setSubjectForm({ ...subjectForm, name: e.target.value })}
-                  />
-                  <Button type="submit" size="sm" className="h-[38px]">
-                    <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-                    Add
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="text-[18px] font-semibold tracking-[-0.018em] text-[#1D1D1F]">
+                    Subjects ({visibleSubjects.length})
+                  </h2>
+                  <Button size="sm" variant="outline" onClick={() => setShowAddSubject((p) => !p)}>
+                    {showAddSubject ? (
+                      <>
+                        <X className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                        Close
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                        Add subject
+                      </>
+                    )}
                   </Button>
-                </form>
+                </div>
+
+                {showAddSubject && (
+                  <form
+                    className="grid grid-cols-1 gap-3 rounded-[16px] border border-[#E5E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] sm:grid-cols-[160px_1fr_auto] sm:items-end"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!subjectForm.code.trim() || !subjectForm.name.trim()) {
+                        setError('Enter both subject code and name.');
+                        return;
+                      }
+                      runAction(async () => {
+                        await api.createSubject({
+                          semesterId: Number(selectedSemesterId),
+                          code: subjectForm.code.trim(),
+                          name: subjectForm.name.trim(),
+                        });
+                        setSubjectForm({ code: '', name: '' });
+                        setShowAddSubject(false);
+                      }, 'Subject added.', ['subjects', 'semesters']);
+                    }}
+                  >
+                    <Input
+                      compact
+                      label="Code"
+                      placeholder="Subject code"
+                      value={subjectForm.code}
+                      onChange={(e) => setSubjectForm({ ...subjectForm, code: e.target.value })}
+                    />
+                    <Input
+                      compact
+                      label="Subject name"
+                      placeholder="Subject title"
+                      value={subjectForm.name}
+                      onChange={(e) => setSubjectForm({ ...subjectForm, name: e.target.value })}
+                    />
+                    <Button type="submit" size="sm" className="h-[38px]">
+                      Add
+                    </Button>
+                  </form>
+                )}
 
                 {visibleSubjects.length === 0 ? (
                   <EmptyState icon={FolderOpen} title="No subjects yet" />
                 ) : (
-                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                     {visibleSubjects.map((sub, idx) => {
                       const badgeBg = SUBJECT_BADGE_COLORS[idx % SUBJECT_BADGE_COLORS.length];
                       const letter = String(sub.name || sub.code || '?')
@@ -940,20 +1039,20 @@ export function AdminDashboardPage() {
                       return (
                         <div
                           key={sub.id}
-                          className="flex items-center justify-between gap-3 rounded-[14px] border border-[#E5E5EA] bg-white px-4 py-3.5 transition-all hover:border-[#0071E3] hover:bg-[#FAFAFC]"
+                          className="flex items-center justify-between gap-3 rounded-[16px] border border-[#E5E5EA] bg-white px-6 py-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-all hover:border-[#0071E3] hover:shadow-[0_4px_14px_rgba(0,0,0,0.06)]"
                         >
                           <button
                             type="button"
                             onClick={() => setSelectedSubjectId(String(sub.id))}
-                            className="flex min-w-0 flex-1 items-center gap-3.5 text-left"
+                            className="flex min-w-0 flex-1 items-center gap-4 text-left"
                           >
                             <div
-                              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] text-[14px] font-semibold text-white ${badgeBg}`}
+                              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] text-[15px] font-semibold text-white ${badgeBg}`}
                             >
                               {letter}
                             </div>
                             <div className="min-w-0">
-                              <p className="truncate text-[15px] font-semibold text-[#1D1D1F]">
+                              <p className="truncate text-[17px] font-semibold leading-[1.28] tracking-[-0.016em] text-[#1D1D1F]">
                                 {sub.name}
                               </p>
                               <div className="mt-0.5 flex items-center gap-2">
@@ -982,7 +1081,7 @@ export function AdminDashboardPage() {
                               <Trash2 className="h-4 w-4" strokeWidth={1.75} />
                             </button>
                             <ChevronRight
-                              className="h-4 w-4 text-[#A1A1A6]"
+                              className="h-5 w-5 text-[#A1A1A6]"
                               strokeWidth={1.75}
                               aria-hidden="true"
                             />
@@ -995,120 +1094,24 @@ export function AdminDashboardPage() {
               </div>
             )}
 
-            {/* STEP 4: Inside Subject — Summary Strip + Modules + Notes/QP Files */}
+            {/* STEP 4: Inside Subject — Exact mirror of Teacher Panel */}
             {selectedSubjectId && (
-              <div className="space-y-6">
-                <div className="security-band-bg grid grid-cols-3 divide-x divide-white/15 rounded-[16px] px-4 py-5 text-center text-[#F5F5F7]">
-                  <div>
-                    <p className="text-[24px] font-semibold tabular-nums sm:text-[28px]">
-                      {visibleModules.length}
-                    </p>
-                    <p className="mt-0.5 text-[11px] font-medium tracking-[0.06em] text-[#A1A1A6] uppercase">
-                      Modules
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[24px] font-semibold tabular-nums sm:text-[28px]">
-                      {subjectNotes.length}
-                    </p>
-                    <p className="mt-0.5 text-[11px] font-medium tracking-[0.06em] text-[#A1A1A6] uppercase">
-                      Notes
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[24px] font-semibold tabular-nums sm:text-[28px]">
-                      {subjectQps.length}
-                    </p>
-                    <p className="mt-0.5 text-[11px] font-medium tracking-[0.06em] text-[#A1A1A6] uppercase">
-                      QPs
-                    </p>
-                  </div>
+              <div className="space-y-8">
+                <div className="security-band-bg grid grid-cols-2 gap-y-5 divide-white/15 rounded-[16px] px-6 py-7 text-center text-[#F5F5F7] sm:grid-cols-4 sm:gap-y-0 sm:divide-x">
+                  {RESOURCE_TABS.map((t) => (
+                    <div key={t.key}>
+                      <p className="text-[30px] font-semibold leading-[1.08] tracking-[-0.03em] tabular-nums sm:text-[34px]">
+                        {subjectCounts[t.key] || 0}
+                      </p>
+                      <p className="mt-1.5 text-[11px] font-medium tracking-[0.08em] text-[#A1A1A6] uppercase">
+                        {t.key === 'qp' ? 'QPs' : t.label}
+                      </p>
+                    </div>
+                  ))}
                 </div>
 
-                {/* Modules */}
-                <section className="space-y-3">
-                  <h2 className="text-[17px] font-semibold text-[#1D1D1F]">Modules</h2>
-                  <form
-                    className="grid grid-cols-1 gap-3 rounded-[16px] border border-[#E5E5EA] bg-white p-4 sm:grid-cols-[120px_1fr_auto] sm:items-end"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (!moduleForm.moduleNumber || !moduleForm.title.trim()) {
-                        setError('Enter module number and title.');
-                        return;
-                      }
-                      runAction(async () => {
-                        await api.createModule({
-                          subjectId: Number(selectedSubjectId),
-                          moduleNumber: Number(moduleForm.moduleNumber),
-                          title: moduleForm.title.trim(),
-                        });
-                        setModuleForm({ moduleNumber: '', title: '' });
-                      }, 'Module added.', ['modules']);
-                    }}
-                  >
-                    <Input
-                      compact
-                      type="number"
-                      min={1}
-                      label="Module #"
-                      placeholder="1"
-                      value={moduleForm.moduleNumber}
-                      onChange={(e) =>
-                        setModuleForm({ ...moduleForm, moduleNumber: e.target.value })
-                      }
-                    />
-                    <Input
-                      compact
-                      label="Module title"
-                      placeholder="Title"
-                      value={moduleForm.title}
-                      onChange={(e) => setModuleForm({ ...moduleForm, title: e.target.value })}
-                    />
-                    <Button type="submit" size="sm" className="h-[38px]">
-                      <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-                      Add
-                    </Button>
-                  </form>
-
-                  {visibleModules.length === 0 ? (
-                    <EmptyState icon={Layers} title="No modules yet" />
-                  ) : (
-                    <div className="overflow-hidden rounded-[14px] border border-[#E5E5EA] bg-white">
-                      {visibleModules.map((m) => (
-                        <div
-                          key={m.id}
-                          className="flex items-center justify-between gap-4 border-b border-[#E5E5EA] px-5 py-3.5 last:border-b-0"
-                        >
-                          <div className="flex items-center gap-3">
-                            <span className="inline-flex h-7 min-w-7 items-center justify-center rounded-[8px] bg-[#F5F5F7] px-2 font-mono text-[12px] font-semibold text-[#1D1D1F] tabular-nums">
-                              M{m.moduleNumber}
-                            </span>
-                            <span className="text-[15px] font-medium text-[#1D1D1F]">
-                              {m.title}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            aria-label={`Delete module ${m.title}`}
-                            onClick={() =>
-                              setDeleteTarget({
-                                type: 'module',
-                                id: m.id,
-                                label: `M${m.moduleNumber} ${m.title}`,
-                              })
-                            }
-                            className="flex h-8 w-8 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#FEF3F2] hover:text-[#B42318]"
-                          >
-                            <Trash2 className="h-4 w-4" strokeWidth={1.75} />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </section>
-
-                {/* Notes / Question Papers / Syllabus / Timetable inside this subject */}
-                <section className="space-y-4">
+                {/* Files: Notes / Question Papers / Syllabus / Timetable */}
+                <section className="space-y-5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="inline-flex max-w-full flex-wrap gap-1 rounded-full bg-[#EBEBED] p-1">
                       {RESOURCE_TABS.map((t) => (
@@ -1116,7 +1119,7 @@ export function AdminDashboardPage() {
                           key={t.key}
                           type="button"
                           onClick={() => setSubjectFileTab(t.key)}
-                          className={`rounded-full px-4 py-1 text-[13px] font-medium tracking-[-0.01em] whitespace-nowrap transition-all ${
+                          className={`rounded-full px-4 py-1.5 text-[13px] font-medium tracking-[-0.01em] whitespace-nowrap transition-all ${
                             subjectFileTab === t.key
                               ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
                               : 'text-[#6E6E73] hover:text-[#1D1D1F]'
@@ -1126,33 +1129,37 @@ export function AdminDashboardPage() {
                         </button>
                       ))}
                     </div>
-                    <Button
-                      to={`/teacher/upload?subject=${selectedSubjectId}&tab=${subjectFileTab}`}
-                      size="sm"
-                      variant="outline"
-                    >
-                      <FileUp className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                      Upload {subjectTabMeta.short}
-                    </Button>
                   </div>
 
                   {displayedSubjectFiles.length === 0 ? (
-                    <EmptyState icon={FileText} title={subjectTabMeta.empty} />
+                    <EmptyState
+                      icon={FileText}
+                      title={subjectTabMeta.empty}
+                      action={
+                        <Button
+                          to={`/teacher/upload?subject=${selectedSubjectId}&tab=${subjectFileTab}`}
+                          variant="outline"
+                        >
+                          Upload {subjectTabMeta.short}
+                        </Button>
+                      }
+                    />
                   ) : (
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                       {displayedSubjectFiles.map((item) => (
                         <div
                           key={item.id}
-                          className="flex items-center justify-between gap-4 rounded-[16px] border border-[#E5E5EA] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
+                          className="flex items-center justify-between gap-4 rounded-[16px] border border-[#E5E5EA] bg-white px-6 py-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
                         >
                           <div className="min-w-0 flex-1">
                             <Link
                               to={`/resources/${item.id}`}
-                              className="block truncate text-[15px] font-semibold text-[#1D1D1F] hover:text-[#0066CC]"
+                              className="block truncate text-[16px] font-semibold leading-[1.28] tracking-[-0.014em] text-[#1D1D1F] hover:text-[#0066CC]"
                             >
                               {item.title}
                             </Link>
-                            <p className="mt-0.5 text-[12px] text-[#6E6E73] tabular-nums">
+                            <p className="mt-1 text-[13px] text-[#6E6E73] tabular-nums">
+                              {item.moduleTitle ? `M${item.moduleNumber} ${item.moduleTitle} · ` : ''}
                               {item.uploaderName} · {formatBytes(item.fileSizeBytes)}
                             </p>
                           </div>
@@ -1192,82 +1199,187 @@ export function AdminDashboardPage() {
                     </div>
                   )}
                 </section>
+
+                {/* Modules shown only on Notes tab */}
+                {subjectFileTab === 'notes' && (
+                  <section className="space-y-4 border-t border-[#E5E5EA] pt-7">
+                    <div className="flex items-center justify-between gap-3">
+                      <h2 className="text-[18px] font-semibold tracking-[-0.018em] text-[#1D1D1F]">
+                        Modules ({visibleModules.length})
+                      </h2>
+                      <Button size="sm" variant="outline" onClick={() => setShowAddModule((p) => !p)}>
+                        {showAddModule ? (
+                          <>
+                            <X className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                            Close
+                          </>
+                        ) : (
+                          <>
+                            <Plus className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                            Add module
+                          </>
+                        )}
+                      </Button>
+                    </div>
+
+                    {showAddModule && (
+                      <form
+                        className="grid grid-cols-1 gap-3 rounded-[16px] border border-[#E5E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] sm:grid-cols-[120px_1fr_auto] sm:items-end"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          if (!moduleForm.moduleNumber || !moduleForm.title.trim()) {
+                            setError('Enter module number and title.');
+                            return;
+                          }
+                          runAction(async () => {
+                            await api.createModule({
+                              subjectId: Number(selectedSubjectId),
+                              moduleNumber: Number(moduleForm.moduleNumber),
+                              title: moduleForm.title.trim(),
+                            });
+                            setModuleForm({ moduleNumber: '', title: '' });
+                            setShowAddModule(false);
+                          }, 'Module added.', ['modules']);
+                        }}
+                      >
+                        <Input
+                          compact
+                          type="number"
+                          min={1}
+                          label="Module #"
+                          placeholder="1"
+                          value={moduleForm.moduleNumber}
+                          onChange={(e) =>
+                            setModuleForm({ ...moduleForm, moduleNumber: e.target.value })
+                          }
+                        />
+                        <Input
+                          compact
+                          label="Module title"
+                          placeholder="Title"
+                          value={moduleForm.title}
+                          onChange={(e) => setModuleForm({ ...moduleForm, title: e.target.value })}
+                        />
+                        <Button type="submit" size="sm" className="h-[38px]">
+                          Add
+                        </Button>
+                      </form>
+                    )}
+
+                    {visibleModules.length === 0 ? (
+                      <EmptyState icon={Layers} title="No modules yet" />
+                    ) : (
+                      <div className="overflow-hidden rounded-[16px] border border-[#E5E5EA] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+                        {visibleModules.map((m) => (
+                          <div
+                            key={m.id}
+                            className="flex items-center justify-between gap-4 border-b border-[#E5E5EA] px-6 py-4 last:border-b-0"
+                          >
+                            <div className="flex items-center gap-3.5">
+                              <span className="inline-flex h-7 min-w-8 items-center justify-center rounded-[8px] bg-[#F5F5F7] px-2 font-mono text-[12px] font-semibold text-[#1D1D1F] tabular-nums">
+                                M{m.moduleNumber}
+                              </span>
+                              <span className="text-[15px] font-medium text-[#1D1D1F]">
+                                {m.title}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              aria-label={`Delete module ${m.title}`}
+                              onClick={() =>
+                                setDeleteTarget({
+                                  type: 'module',
+                                  id: m.id,
+                                  label: `M${m.moduleNumber} ${m.title}`,
+                                })
+                              }
+                              className="flex h-8 w-8 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#FEF3F2] hover:text-[#B42318]"
+                            >
+                              <Trash2 className="h-4 w-4" strokeWidth={1.75} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                )}
               </div>
             )}
           </div>
         ) : tab === 'teachers' ? (
-          <div className="space-y-5">
-            {/* Quick Assign Subject Bar */}
-            <form
-              className="grid grid-cols-1 gap-3 rounded-[16px] border border-[#E5E5EA] bg-white p-4 sm:grid-cols-[1fr_1.4fr_auto] sm:items-end"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!assignForm.teacherId || !assignForm.subjectId) {
-                  setError('Select both an active teacher and a subject.');
-                  return;
-                }
-                runAction(async () => {
-                  await api.assignSubject({
-                    teacherId: Number(assignForm.teacherId),
-                    subjectId: Number(assignForm.subjectId),
-                  });
-                  setAssignForm({ teacherId: assignForm.teacherId, subjectId: '' });
-                }, 'Subject assigned.', ['assignments']);
-              }}
-            >
-              <Select
-                compact
-                label="Assign teacher"
-                value={assignForm.teacherId}
-                onChange={(e) => setAssignForm({ ...assignForm, teacherId: e.target.value })}
+          <div className="space-y-6">
+            {showAssignForm && (
+              <form
+                className="grid grid-cols-1 gap-3 rounded-[16px] border border-[#E5E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] sm:grid-cols-[1fr_1.4fr_auto] sm:items-end"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!assignForm.teacherId || !assignForm.subjectId) {
+                    setError('Select both an active teacher and a subject.');
+                    return;
+                  }
+                  runAction(async () => {
+                    await api.assignSubject({
+                      teacherId: Number(assignForm.teacherId),
+                      subjectId: Number(assignForm.subjectId),
+                    });
+                    setAssignForm({ teacherId: assignForm.teacherId, subjectId: '' });
+                    setShowAssignForm(false);
+                  }, 'Subject assigned.', ['assignments']);
+                }}
               >
-                <option value="">Select teacher</option>
-                {teachers
-                  .filter((t) => t.accountStatus === 'active')
-                  .map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.fullName}
+                <Select
+                  compact
+                  label="Teacher"
+                  value={assignForm.teacherId}
+                  onChange={(e) => setAssignForm({ ...assignForm, teacherId: e.target.value })}
+                >
+                  <option value="">Select teacher</option>
+                  {teachers
+                    .filter((t) => t.accountStatus === 'active')
+                    .map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.fullName}
+                      </option>
+                    ))}
+                </Select>
+                <Select
+                  compact
+                  label="Subject"
+                  value={assignForm.subjectId}
+                  onChange={(e) => setAssignForm({ ...assignForm, subjectId: e.target.value })}
+                >
+                  <option value="">
+                    {subjects.length === 0 ? 'Add subjects first' : 'Select subject'}
+                  </option>
+                  {subjects.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.programmeName}
+                      {s.regulation ? ` (${String(s.regulation).replace(/\s*scheme\s*/i, '')})` : ''}{' '}
+                      · S{s.semesterNumber} · {s.code} — {s.name}
                     </option>
                   ))}
-              </Select>
-              <Select
-                compact
-                label="Subject"
-                value={assignForm.subjectId}
-                onChange={(e) => setAssignForm({ ...assignForm, subjectId: e.target.value })}
-              >
-                <option value="">
-                  {subjects.length === 0 ? 'Add subjects first' : 'Select subject'}
-                </option>
-                {subjects.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.programmeName}
-                    {s.regulation ? ` (${String(s.regulation).replace(/\s*scheme\s*/i, '')})` : ''}{' '}
-                    · S{s.semesterNumber} · {s.code} — {s.name}
-                  </option>
-                ))}
-              </Select>
-              <Button type="submit" size="sm" className="h-[38px]">
-                Assign
-              </Button>
-            </form>
+                </Select>
+                <Button type="submit" size="sm" className="h-[38px]">
+                  Assign
+                </Button>
+              </form>
+            )}
 
-            {/* Teachers List with Inline Assigned Subject Pills */}
             {teachers.length === 0 ? (
               <EmptyState icon={UserCheck} title="No teacher accounts yet" />
             ) : (
-              <div className="space-y-3">
+              <div className="space-y-4">
                 {teachers.map((t) => {
                   const assigned = assignmentsByTeacher.get(String(t.id)) || [];
                   return (
                     <div
                       key={t.id}
-                      className="rounded-[16px] border border-[#E5E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
+                      className="rounded-[16px] border border-[#E5E5EA] bg-white p-6 shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
-                            <p className="text-[16px] font-semibold text-[#1D1D1F]">
+                            <p className="text-[17px] font-semibold leading-[1.28] tracking-[-0.016em] text-[#1D1D1F]">
                               {t.fullName}
                             </p>
                             <Badge tone={STATUS_TONE[t.accountStatus] || 'neutral'}>
@@ -1326,7 +1438,7 @@ export function AdminDashboardPage() {
                       </div>
 
                       {assigned.length > 0 && (
-                        <div className="mt-3 flex flex-wrap gap-2 border-t border-[#E5E5EA] pt-3">
+                        <div className="mt-4 flex flex-wrap gap-2 border-t border-[#E5E5EA] pt-4">
                           {assigned.map((a) => (
                             <span
                               key={`${a.teacherId}-${a.subjectId}`}
@@ -1363,7 +1475,7 @@ export function AdminDashboardPage() {
           </div>
         ) : (
           /* Uploads Tab */
-          <div className="space-y-4">
+          <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="inline-flex max-w-full flex-wrap gap-1 rounded-full bg-[#EBEBED] p-1">
                 {[{ key: 'all', label: 'All' }, ...RESOURCE_TABS].map((f) => (
@@ -1371,7 +1483,7 @@ export function AdminDashboardPage() {
                     key={f.key}
                     type="button"
                     onClick={() => setUploadsFilter(f.key)}
-                    className={`rounded-full px-4 py-1 text-[13px] font-medium tracking-[-0.01em] whitespace-nowrap transition-all ${
+                    className={`rounded-full px-4 py-1.5 text-[13px] font-medium tracking-[-0.01em] whitespace-nowrap transition-all ${
                       uploadsFilter === f.key
                         ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
                         : 'text-[#6E6E73] hover:text-[#1D1D1F]'
@@ -1411,11 +1523,11 @@ export function AdminDashboardPage() {
                 }
               />
             ) : (
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                 {filteredResources.map((item) => (
                   <div
                     key={item.id}
-                    className="flex items-center justify-between gap-4 rounded-[16px] border border-[#E5E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
+                    className="flex items-center justify-between gap-4 rounded-[16px] border border-[#E5E5EA] bg-white px-6 py-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -1426,11 +1538,11 @@ export function AdminDashboardPage() {
                       </div>
                       <Link
                         to={`/resources/${item.id}`}
-                        className="mt-2 block truncate text-[15px] font-semibold text-[#1D1D1F] hover:text-[#0066CC]"
+                        className="mt-2.5 block truncate text-[16px] font-semibold leading-[1.28] tracking-[-0.014em] text-[#1D1D1F] hover:text-[#0066CC]"
                       >
                         {item.title}
                       </Link>
-                      <p className="mt-0.5 text-[12px] text-[#6E6E73]">
+                      <p className="mt-1 text-[13px] text-[#6E6E73]">
                         {item.subjectCode} · {item.uploaderName}
                       </p>
                     </div>
@@ -1490,7 +1602,7 @@ export function AdminDashboardPage() {
                 </option>
               ))}
             </Select>
-            {editModules.length > 0 && (
+            {isNotesCategory(editCategoryName) && editModules.length > 0 && (
               <Select
                 label="Module"
                 optional
