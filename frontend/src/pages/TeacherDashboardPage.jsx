@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
+  ArrowLeft,
   BookOpen,
   ChevronRight,
   Download,
@@ -20,25 +21,26 @@ import { Input, Select } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
-
-function formatBytes(bytes) {
-  const n = Number(bytes);
-  if (!Number.isFinite(n) || n <= 0) return '';
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
-  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
-}
+import {
+  SUBJECT_BADGE_COLORS,
+  formatBytes,
+  isNotesCategory,
+  isQuestionPaperCategory,
+} from '../utils/academicMeta';
 
 export function TeacherDashboardPage() {
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedSubjectId = searchParams.get('subject') || '';
-  const tab = searchParams.get('tab') === 'uploads' && !selectedSubjectId ? 'uploads' : 'subjects';
+  const subjectFileTab = searchParams.get('tab') === 'qp' ? 'qp' : 'notes';
+  const mainTab =
+    searchParams.get('tab') === 'uploads' && !selectedSubjectId ? 'uploads' : 'subjects';
 
   const [uploads, setUploads] = useState([]);
+  const [uploadsFilter, setUploadsFilter] = useState('all');
   const [subjects, setSubjects] = useState([]);
   const [categories, setCategories] = useState([]);
 
-  // Selected subject detail state
   const [subjectModules, setSubjectModules] = useState([]);
   const [subjectFiles, setSubjectFiles] = useState([]);
   const [moduleForm, setModuleForm] = useState({ moduleNumber: '', title: '' });
@@ -59,14 +61,13 @@ export function TeacherDashboardPage() {
   });
   const [savingEdit, setSavingEdit] = useState(false);
 
-  const loadBase = async () => {
-    setLoading(true);
+  const loadBase = async (force = false) => {
     setError('');
     try {
       const [u, s, c] = await Promise.all([
-        api.teacherUploads(),
-        api.teacherSubjects(),
-        api.categories(),
+        api.teacherUploads({ force }),
+        api.teacherSubjects({ force }),
+        api.categories({ force }),
       ]);
       setUploads(u.items || []);
       setSubjects(s.items || []);
@@ -78,14 +79,14 @@ export function TeacherDashboardPage() {
     }
   };
 
-  const loadSubjectDetail = async (subjectId) => {
+  const loadSubjectDetail = async (subjectId, force = false) => {
     if (!subjectId) return;
     setLoadingDetail(true);
     setError('');
     try {
       const [m, f] = await Promise.all([
-        api.modules(subjectId),
-        api.teacherSubjectResources(subjectId),
+        api.modules(subjectId, { force }),
+        api.teacherSubjectResources(subjectId, { force }),
       ]);
       setSubjectModules(m.items || []);
       setSubjectFiles(f.items || []);
@@ -111,6 +112,24 @@ export function TeacherDashboardPage() {
 
   const selectedSubject = subjects.find((s) => String(s.id) === String(selectedSubjectId));
 
+  const subjectNotes = useMemo(
+    () => subjectFiles.filter((r) => isNotesCategory(r.categoryName)),
+    [subjectFiles]
+  );
+  const subjectQps = useMemo(
+    () => subjectFiles.filter((r) => isQuestionPaperCategory(r.categoryName)),
+    [subjectFiles]
+  );
+  const displayedSubjectFiles = subjectFileTab === 'qp' ? subjectQps : subjectNotes;
+
+  const filteredUploads = useMemo(() => {
+    return uploads.filter((r) => {
+      if (uploadsFilter === 'notes') return isNotesCategory(r.categoryName);
+      if (uploadsFilter === 'qp') return isQuestionPaperCategory(r.categoryName);
+      return true;
+    });
+  }, [uploads, uploadsFilter]);
+
   const openEdit = async (item) => {
     setError('');
     setMessage('');
@@ -131,13 +150,8 @@ export function TeacherDashboardPage() {
 
   const handleSaveEdit = async (e) => {
     e.preventDefault();
-    if (!editTarget) return;
-    if (!editForm.title.trim()) {
-      setError('Enter a valid title.');
-      return;
-    }
-    if (!editForm.categoryId) {
-      setError('Select a type.');
+    if (!editTarget || !editForm.title.trim() || !editForm.categoryId) {
+      setError('Enter a valid title and type.');
       return;
     }
     setSavingEdit(true);
@@ -152,8 +166,8 @@ export function TeacherDashboardPage() {
       });
       setEditTarget(null);
       setMessage('Updated.');
-      await loadBase();
-      if (selectedSubjectId) await loadSubjectDetail(selectedSubjectId);
+      await loadBase(true);
+      if (selectedSubjectId) await loadSubjectDetail(selectedSubjectId, true);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -176,7 +190,7 @@ export function TeacherDashboardPage() {
       });
       setModuleForm({ moduleNumber: '', title: '' });
       setMessage('Module added.');
-      await loadSubjectDetail(selectedSubjectId);
+      await loadSubjectDetail(selectedSubjectId, true);
     } catch (err) {
       setError(err.message);
     }
@@ -192,14 +206,12 @@ export function TeacherDashboardPage() {
       if (target.kind === 'module') {
         await api.teacherDeleteModule(selectedSubjectId, target.id);
         setMessage(`Deleted "${target.label}".`);
-        await loadSubjectDetail(selectedSubjectId);
+        await loadSubjectDetail(selectedSubjectId, true);
       } else {
         await api.deleteOwnUpload(target.id);
         setMessage(`Deleted "${target.label}".`);
         setUploads((prev) => prev.filter((item) => item.id !== target.id));
-        if (selectedSubjectId) {
-          setSubjectFiles((prev) => prev.filter((item) => item.id !== target.id));
-        }
+        setSubjectFiles((prev) => prev.filter((item) => item.id !== target.id));
       }
     } catch (err) {
       setError(err.message);
@@ -209,60 +221,59 @@ export function TeacherDashboardPage() {
   const renderFileCard = (item, showUploader = false) => (
     <div
       key={item.id}
-      className="flex flex-col rounded-[16px] border border-[#E5E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
+      className="flex items-center justify-between gap-4 rounded-[16px] border border-[#E5E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
     >
-      <div className="flex items-center justify-between gap-2">
-        <Badge tone="info">{item.categoryName}</Badge>
-        <span className="text-[12px] text-[#6E6E73] tabular-nums">
-          {formatBytes(item.fileSizeBytes)}
-        </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone="info">{item.categoryName}</Badge>
+          <span className="text-[12px] text-[#6E6E73] tabular-nums">
+            {formatBytes(item.fileSizeBytes)}
+          </span>
+        </div>
+        <Link
+          to={`/resources/${item.id}`}
+          className="mt-2 block truncate text-[15px] font-semibold text-[#1D1D1F] hover:text-[#0066CC]"
+        >
+          {item.title}
+        </Link>
+        <p className="mt-0.5 text-[12px] text-[#6E6E73]">
+          {item.subjectCode}
+          {item.moduleTitle ? ` · M${item.moduleNumber} ${item.moduleTitle}` : ''}
+          {item.academicYear ? ` · ${item.academicYear}` : ''}
+          {showUploader && item.uploaderName ? ` · ${item.uploaderName}` : ''}
+        </p>
       </div>
-      <Link
-        to={`/resources/${item.id}`}
-        className="mt-3 line-clamp-2 text-[16px] font-semibold text-[#1D1D1F] hover:text-[#0066CC]"
-      >
-        {item.title}
-      </Link>
-      <p className="mt-1 text-[13px] text-[#6E6E73]">
-        {item.subjectCode}
-        {item.moduleTitle ? ` · M${item.moduleNumber} ${item.moduleTitle}` : ''}
-        {showUploader && item.uploaderName ? ` · ${item.uploaderName}` : ''}
-      </p>
-      <div className="mt-4 flex items-center justify-between border-t border-[#E5E5EA] pt-3.5">
-        <div className="flex items-center gap-4">
-          <Link
-            to={`/resources/${item.id}`}
-            className="inline-flex items-center gap-1 text-[13px] font-medium text-[#0066CC] hover:underline"
-          >
-            <FileText className="h-3.5 w-3.5" strokeWidth={1.75} />
-            Preview
-          </Link>
-          <a
-            href={api.downloadUrl(item.id)}
-            className="inline-flex items-center gap-1 text-[13px] font-medium text-[#424245] hover:text-[#1D1D1F]"
-          >
-            <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
-            PDF
-          </a>
-        </div>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => openEdit(item)}
-            aria-label={`Edit ${item.title}`}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F]"
-          >
-            <Pencil className="h-4 w-4" strokeWidth={1.75} />
-          </button>
-          <button
-            type="button"
-            onClick={() => setDeleteTarget({ kind: 'file', id: item.id, label: item.title })}
-            aria-label={`Delete ${item.title}`}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#FEF3F2] hover:text-[#B42318]"
-          >
-            <Trash2 className="h-4 w-4" strokeWidth={1.75} />
-          </button>
-        </div>
+      <div className="flex shrink-0 items-center gap-1">
+        <Link
+          to={`/resources/${item.id}`}
+          aria-label={`Preview ${item.title}`}
+          className="flex h-8 w-8 items-center justify-center rounded-full text-[#0066CC] hover:bg-[#EBF3FC]"
+        >
+          <FileText className="h-4 w-4" strokeWidth={1.75} />
+        </Link>
+        <a
+          href={api.downloadUrl(item.id)}
+          aria-label={`Download ${item.title}`}
+          className="flex h-8 w-8 items-center justify-center rounded-full text-[#424245] hover:bg-[#F5F5F7]"
+        >
+          <Download className="h-4 w-4" strokeWidth={1.75} />
+        </a>
+        <button
+          type="button"
+          onClick={() => openEdit(item)}
+          aria-label={`Edit ${item.title}`}
+          className="flex h-8 w-8 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F]"
+        >
+          <Pencil className="h-4 w-4" strokeWidth={1.75} />
+        </button>
+        <button
+          type="button"
+          onClick={() => setDeleteTarget({ kind: 'file', id: item.id, label: item.title })}
+          aria-label={`Delete ${item.title}`}
+          className="flex h-8 w-8 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#FEF3F2] hover:text-[#B42318]"
+        >
+          <Trash2 className="h-4 w-4" strokeWidth={1.75} />
+        </button>
       </div>
     </div>
   );
@@ -271,37 +282,42 @@ export function TeacherDashboardPage() {
     <WorkspaceLayout>
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            {selectedSubjectId && (
-              <nav aria-label="Breadcrumb" className="mb-1.5 flex items-center gap-1 text-[13px] text-[#6E6E73]">
-                <button
-                  type="button"
-                  onClick={() => setSearchParams({})}
-                  className="hover:text-[#0066CC] hover:underline"
-                >
-                  Subjects
-                </button>
-                <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="font-mono text-[12px] text-[#1D1D1F]">
-                  {selectedSubject?.code || 'Subject'}
-                </span>
-              </nav>
-            )}
-            <h1 className="text-[28px] font-semibold tracking-[-0.02em] text-[#1D1D1F] sm:text-[32px]">
-              {selectedSubject ? selectedSubject.name : 'Teacher'}
-            </h1>
-          </div>
-
+          <h1 className="text-[28px] font-semibold tracking-[-0.02em] text-[#1D1D1F] sm:text-[32px]">
+            {selectedSubject ? selectedSubject.name : 'Teacher'}
+          </h1>
           <Button
-            to={selectedSubjectId ? `/teacher/upload?subject=${selectedSubjectId}` : '/teacher/upload'}
+            to={
+              selectedSubjectId
+                ? `/teacher/upload?subject=${selectedSubjectId}&tab=${subjectFileTab}`
+                : '/teacher/upload'
+            }
             size="sm"
           >
             <FileUp className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-            Upload PDF
+            Upload {selectedSubjectId ? (subjectFileTab === 'qp' ? 'QP' : 'Note') : 'PDF'}
           </Button>
         </div>
 
-        {!selectedSubjectId && (
+        {/* Back & Context Pills inside Subject */}
+        {selectedSubjectId ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSearchParams({})}
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D2D2D7] bg-white px-3.5 text-[13px] font-medium text-[#0066CC] hover:border-[#86868B] hover:bg-[#F5F5F7]"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+              Back to Subjects
+            </button>
+            {selectedSubject && (
+              <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#C2DDFB] bg-[#EBF3FC] px-3.5 text-[13px] font-medium text-[#0055B3]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#0071E3]" aria-hidden="true" />
+                {selectedSubject.programmeName} · S{selectedSubject.semesterNumber} ·{' '}
+                {selectedSubject.code}
+              </span>
+            )}
+          </div>
+        ) : (
           <div
             role="tablist"
             aria-label="Teacher sections"
@@ -311,7 +327,7 @@ export function TeacherDashboardPage() {
               { key: 'subjects', label: 'Subjects' },
               { key: 'uploads', label: 'My Uploads' },
             ].map((item) => {
-              const active = tab === item.key;
+              const active = mainTab === item.key;
               return (
                 <button
                   key={item.key}
@@ -350,16 +366,88 @@ export function TeacherDashboardPage() {
         {loading ? (
           <div className="py-12 text-center text-[14px] text-[#6E6E73]">Loading...</div>
         ) : selectedSubjectId ? (
-          /* Shared Subject Control View: Modules + All Subject PDFs */
           loadingDetail ? (
             <div className="py-12 text-center text-[14px] text-[#6E6E73]">Loading...</div>
           ) : (
-            <div className="space-y-8">
+            <div className="space-y-6">
+              {/* Calm dark summary strip (DESIGN.MD --bg-inverse) */}
+              <div className="security-band-bg grid grid-cols-3 divide-x divide-white/15 rounded-[16px] px-4 py-5 text-center text-[#F5F5F7]">
+                <div>
+                  <p className="text-[24px] font-semibold tabular-nums sm:text-[28px]">
+                    {subjectModules.length}
+                  </p>
+                  <p className="mt-0.5 text-[11px] font-medium tracking-[0.06em] text-[#A1A1A6] uppercase">
+                    Modules
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[24px] font-semibold tabular-nums sm:text-[28px]">
+                    {subjectNotes.length}
+                  </p>
+                  <p className="mt-0.5 text-[11px] font-medium tracking-[0.06em] text-[#A1A1A6] uppercase">
+                    Notes
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[24px] font-semibold tabular-nums sm:text-[28px]">
+                    {subjectQps.length}
+                  </p>
+                  <p className="mt-0.5 text-[11px] font-medium tracking-[0.06em] text-[#A1A1A6] uppercase">
+                    QPs
+                  </p>
+                </div>
+              </div>
+
+              {/* Files section: Notes / Question Papers toggle */}
+              <section className="space-y-3">
+                <div className="inline-flex gap-1 rounded-full bg-[#EBEBED] p-1">
+                  <button
+                    type="button"
+                    onClick={() => setSearchParams({ subject: selectedSubjectId, tab: 'notes' })}
+                    className={`rounded-full px-4 py-1 text-[13px] font-medium transition-all ${
+                      subjectFileTab === 'notes'
+                        ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                        : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                    }`}
+                  >
+                    Notes ({subjectNotes.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSearchParams({ subject: selectedSubjectId, tab: 'qp' })}
+                    className={`rounded-full px-4 py-1 text-[13px] font-medium transition-all ${
+                      subjectFileTab === 'qp'
+                        ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                        : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                    }`}
+                  >
+                    Question Papers ({subjectQps.length})
+                  </button>
+                </div>
+
+                {displayedSubjectFiles.length === 0 ? (
+                  <EmptyState
+                    icon={FolderOpen}
+                    title={subjectFileTab === 'qp' ? 'No question papers yet' : 'No notes yet'}
+                    action={
+                      <Button
+                        to={`/teacher/upload?subject=${selectedSubjectId}&tab=${subjectFileTab}`}
+                        variant="outline"
+                      >
+                        Upload {subjectFileTab === 'qp' ? 'QP' : 'Note'}
+                      </Button>
+                    }
+                  />
+                ) : (
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    {displayedSubjectFiles.map((item) => renderFileCard(item, true))}
+                  </div>
+                )}
+              </section>
+
               {/* Modules section */}
-              <section className="space-y-4">
-                <h2 className="text-[18px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
-                  Modules
-                </h2>
+              <section className="space-y-3">
+                <h2 className="text-[17px] font-semibold text-[#1D1D1F]">Modules</h2>
 
                 <form
                   onSubmit={handleAddModule}
@@ -423,32 +511,9 @@ export function TeacherDashboardPage() {
                   </div>
                 )}
               </section>
-
-              {/* Files section */}
-              <section className="space-y-4">
-                <h2 className="text-[18px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
-                  Files
-                </h2>
-
-                {subjectFiles.length === 0 ? (
-                  <EmptyState
-                    icon={FolderOpen}
-                    title="No files in this subject yet"
-                    action={
-                      <Button to={`/teacher/upload?subject=${selectedSubjectId}`} variant="outline">
-                        Upload PDF
-                      </Button>
-                    }
-                  />
-                ) : (
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    {subjectFiles.map((item) => renderFileCard(item, true))}
-                  </div>
-                )}
-              </section>
             </div>
           )
-        ) : tab === 'subjects' ? (
+        ) : mainTab === 'subjects' ? (
           subjects.length === 0 ? (
             <EmptyState
               icon={BookOpen}
@@ -462,61 +527,98 @@ export function TeacherDashboardPage() {
               }
             />
           ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {subjects.map((s) => (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {subjects.map((s, idx) => {
+                const badgeBg = SUBJECT_BADGE_COLORS[idx % SUBJECT_BADGE_COLORS.length];
+                const letter = String(s.name || s.code || '?').trim().charAt(0).toUpperCase();
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onMouseEnter={() => {
+                      api.modules(s.id).catch(() => {});
+                      api.teacherSubjectResources(s.id).catch(() => {});
+                    }}
+                    onClick={() => {
+                      setError('');
+                      setMessage('');
+                      setSearchParams({ subject: s.id, tab: 'notes' });
+                    }}
+                    className="group flex items-center justify-between gap-4 rounded-[16px] border border-[#E5E5EA] bg-white px-5 py-4 text-left shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-all hover:border-[#0071E3] hover:shadow-[0_4px_14px_rgba(0,0,0,0.06)]"
+                  >
+                    <div className="flex min-w-0 items-center gap-4">
+                      <div
+                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] text-[15px] font-semibold text-white ${badgeBg}`}
+                      >
+                        {letter}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate text-[16px] font-semibold text-[#1D1D1F]">
+                          {s.name}
+                        </p>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[13px] text-[#6E6E73]">
+                          <span className="font-mono text-[12px]">{s.code}</span>
+                          <span>·</span>
+                          <span>
+                            {s.programmeName} · S{s.semesterNumber}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    <ChevronRight
+                      className="h-5 w-5 shrink-0 text-[#A1A1A6] transition-transform group-hover:translate-x-0.5 group-hover:text-[#0066CC]"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          )
+        ) : (
+          <div className="space-y-4">
+            <div className="inline-flex gap-1 rounded-full bg-[#EBEBED] p-1">
+              {[
+                { key: 'all', label: 'All' },
+                { key: 'notes', label: 'Notes' },
+                { key: 'qp', label: 'Question Papers' },
+              ].map((f) => (
                 <button
-                  key={s.id}
+                  key={f.key}
                   type="button"
-                  onClick={() => {
-                    setError('');
-                    setMessage('');
-                    setSearchParams({ subject: s.id });
-                  }}
-                  className="group flex items-start justify-between gap-4 rounded-[16px] border border-[#E5E5EA] bg-white p-5 text-left shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-all hover:border-[#0071E3]/50 hover:shadow-[0_4px_14px_rgba(0,0,0,0.06)]"
+                  onClick={() => setUploadsFilter(f.key)}
+                  className={`rounded-full px-4 py-1 text-[13px] font-medium transition-all ${
+                    uploadsFilter === f.key
+                      ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                      : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                  }`}
                 >
-                  <div className="min-w-0">
-                    <span className="inline-flex rounded-[6px] bg-[#EBF3FC] px-2 py-0.5 font-mono text-[12px] font-medium text-[#0055B3]">
-                      {s.code}
-                    </span>
-                    <p className="mt-2.5 text-[16px] font-semibold leading-[1.3] text-[#1D1D1F]">
-                      {s.name}
-                    </p>
-                    <p className="mt-1 text-[13px] text-[#6E6E73]">
-                      {s.programmeName} · {s.semesterName}
-                    </p>
-                  </div>
-                  <ChevronRight
-                    className="mt-1 h-5 w-5 shrink-0 text-[#A1A1A6] transition-transform group-hover:translate-x-0.5 group-hover:text-[#0066CC]"
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                  />
+                  {f.label}
                 </button>
               ))}
             </div>
-          )
-        ) : uploads.length === 0 ? (
-          <EmptyState
-            icon={FolderOpen}
-            title="No uploads yet"
-            action={
-              <Button to="/teacher/upload" variant="outline">
-                Upload PDF
-              </Button>
-            }
-          />
-        ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {uploads.map((item) => renderFileCard(item, false))}
+
+            {filteredUploads.length === 0 ? (
+              <EmptyState
+                icon={FolderOpen}
+                title="No uploads yet"
+                action={
+                  <Button to="/teacher/upload" variant="outline">
+                    Upload PDF
+                  </Button>
+                }
+              />
+            ) : (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {filteredUploads.map((item) => renderFileCard(item, false))}
+              </div>
+            )}
           </div>
         )}
       </div>
 
       {/* Edit PDF Modal */}
-      <Modal
-        open={Boolean(editTarget)}
-        onClose={() => setEditTarget(null)}
-        title="Edit file"
-      >
+      <Modal open={Boolean(editTarget)} onClose={() => setEditTarget(null)} title="Edit file">
         <form onSubmit={handleSaveEdit} className="space-y-4">
           <Input
             label="Title"
@@ -536,19 +638,21 @@ export function TeacherDashboardPage() {
                 </option>
               ))}
             </Select>
-            <Select
-              label="Module"
-              optional
-              value={editForm.moduleId}
-              onChange={(e) => setEditForm({ ...editForm, moduleId: e.target.value })}
-            >
-              <option value="">All / General</option>
-              {editModules.map((m) => (
-                <option key={m.id} value={m.id}>
-                  M{m.moduleNumber} · {m.title}
-                </option>
-              ))}
-            </Select>
+            {editModules.length > 0 && (
+              <Select
+                label="Module"
+                optional
+                value={editForm.moduleId}
+                onChange={(e) => setEditForm({ ...editForm, moduleId: e.target.value })}
+              >
+                <option value="">All / General</option>
+                {editModules.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    M{m.moduleNumber} · {m.title}
+                  </option>
+                ))}
+              </Select>
+            )}
           </div>
           <Input
             label="Year"
@@ -567,7 +671,6 @@ export function TeacherDashboardPage() {
         </form>
       </Modal>
 
-      {/* Delete Confirm Modal */}
       <Modal
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}

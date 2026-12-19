@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { WorkspaceLayout } from '../components/layout/WorkspaceLayout';
@@ -7,12 +7,14 @@ import { Button } from '../components/ui/Button';
 import { PdfDropzone } from '../components/PdfDropzone';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
+import { isNotesCategory, isQuestionPaperCategory } from '../utils/academicMeta';
 
 export function TeacherUploadPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const initialSubjectId = searchParams.get('subject') || '';
+  const initialTab = searchParams.get('tab') === 'qp' ? 'qp' : 'notes';
 
   const [subjects, setSubjects] = useState([]);
   const [modules, setModules] = useState([]);
@@ -36,12 +38,25 @@ export function TeacherUploadPage() {
     setLoadingInit(true);
     Promise.all([api.teacherSubjects(), api.categories()])
       .then(([sData, cData]) => {
+        const catItems = cData.items || [];
         setSubjects(sData.items || []);
-        setCategories(cData.items || []);
+        setCategories(catItems);
+
+        // Pre-select Notes or Question Papers automatically based on ?tab=
+        const preferred =
+          initialTab === 'qp'
+            ? catItems.find((c) => isQuestionPaperCategory(c.name))
+            : catItems.find((c) => isNotesCategory(c.name));
+        if (preferred) {
+          setForm((prev) => ({
+            ...prev,
+            categoryId: prev.categoryId || String(preferred.id),
+          }));
+        }
       })
       .catch((err) => setServerError(err.message))
       .finally(() => setLoadingInit(false));
-  }, []);
+  }, [initialTab]);
 
   useEffect(() => {
     if (!form.subjectId) {
@@ -53,6 +68,12 @@ export function TeacherUploadPage() {
       .then((d) => setModules(d.items || []))
       .catch(() => setModules([]));
   }, [form.subjectId]);
+
+  const selectedCategory = useMemo(
+    () => categories.find((c) => String(c.id) === String(form.categoryId)),
+    [categories, form.categoryId]
+  );
+  const isQp = isQuestionPaperCategory(selectedCategory?.name || '');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -68,7 +89,7 @@ export function TeacherUploadPage() {
 
     const payload = new FormData();
     payload.append('subjectId', form.subjectId);
-    if (form.moduleId) payload.append('moduleId', form.moduleId);
+    if (!isQp && form.moduleId) payload.append('moduleId', form.moduleId);
     payload.append('categoryId', form.categoryId);
     payload.append('title', form.title.trim());
     if (form.academicYear.trim()) payload.append('academicYear', form.academicYear.trim());
@@ -77,9 +98,12 @@ export function TeacherUploadPage() {
     setSubmitting(true);
     try {
       await api.uploadPdf(payload);
-      navigate(form.subjectId ? `/teacher?subject=${form.subjectId}` : '/teacher', {
-        replace: true,
-      });
+      navigate(
+        form.subjectId
+          ? `/teacher?subject=${form.subjectId}&tab=${isQp ? 'qp' : 'notes'}`
+          : '/teacher',
+        { replace: true }
+      );
     } catch (err) {
       setServerError(err.message);
     } finally {
@@ -91,20 +115,22 @@ export function TeacherUploadPage() {
     <WorkspaceLayout>
       <div className="mx-auto max-w-[600px] space-y-5">
         <Link
-          to="/teacher"
+          to={form.subjectId ? `/teacher?subject=${form.subjectId}` : '/teacher'}
           className="inline-flex items-center gap-1.5 text-[14px] font-medium text-[#0066CC] hover:underline"
         >
           <ArrowLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
           Teacher
         </Link>
 
-        <h1 className="text-[28px] font-semibold tracking-[-0.02em] text-[#1D1D1F]">Upload PDF</h1>
+        <h1 className="text-[28px] font-semibold tracking-[-0.02em] text-[#1D1D1F]">
+          {isQp ? 'Upload Question Paper' : 'Upload Note'}
+        </h1>
 
         {!loadingInit && (subjects.length === 0 || categories.length === 0) && (
           <p className="text-[14px] text-[#6E6E73]">
             {user?.role === 'admin' ? (
               <>
-                Add subjects and types (Notes / PYQ) in{' '}
+                Add subjects and types in{' '}
                 <Link to="/admin" className="font-medium text-[#0066CC] hover:underline">
                   Admin
                 </Link>{' '}
@@ -113,7 +139,7 @@ export function TeacherUploadPage() {
             ) : subjects.length === 0 ? (
               'Ask an Admin to assign your subjects before uploading.'
             ) : (
-              'Ask an Admin to add resource types (Notes / PYQ) before uploading.'
+              'Ask an Admin to add resource types before uploading.'
             )}
           </p>
         )}
@@ -123,37 +149,20 @@ export function TeacherUploadPage() {
           noValidate
           className="space-y-4 rounded-[18px] border border-[#E5E5EA] bg-white p-6 shadow-[0_1px_2px_rgba(0,0,0,0.04)] sm:p-7"
         >
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Select
-              label="Subject"
-              disabled={subjects.length === 0}
-              value={form.subjectId}
-              error={errors.subjectId}
-              onChange={(e) => setForm({ ...form, subjectId: e.target.value, moduleId: '' })}
-            >
-              <option value="">{subjects.length === 0 ? 'No subjects yet' : 'Select'}</option>
-              {subjects.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.programmeName} · {s.semesterName} · {s.code} — {s.name}
-                </option>
-              ))}
-            </Select>
-
-            <Select
-              label="Module"
-              optional
-              disabled={modules.length === 0}
-              value={form.moduleId}
-              onChange={(e) => setForm({ ...form, moduleId: e.target.value })}
-            >
-              <option value="">{modules.length === 0 ? 'None' : 'All / General'}</option>
-              {modules.map((m) => (
-                <option key={m.id} value={m.id}>
-                  M{m.moduleNumber} · {m.title}
-                </option>
-              ))}
-            </Select>
-          </div>
+          <Select
+            label="Subject"
+            disabled={subjects.length === 0}
+            value={form.subjectId}
+            error={errors.subjectId}
+            onChange={(e) => setForm({ ...form, subjectId: e.target.value, moduleId: '' })}
+          >
+            <option value="">{subjects.length === 0 ? 'No subjects yet' : 'Select'}</option>
+            {subjects.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.programmeName} · S{s.semesterNumber} · {s.code} — {s.name}
+              </option>
+            ))}
+          </Select>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Select
@@ -161,7 +170,7 @@ export function TeacherUploadPage() {
               disabled={categories.length === 0}
               value={form.categoryId}
               error={errors.categoryId}
-              onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
+              onChange={(e) => setForm({ ...form, categoryId: e.target.value, moduleId: '' })}
             >
               <option value="">{categories.length === 0 ? 'No types yet' : 'Select'}</option>
               {categories.map((c) => (
@@ -171,18 +180,35 @@ export function TeacherUploadPage() {
               ))}
             </Select>
 
-            <Input
-              label="Year"
-              optional
-              placeholder="Optional"
-              value={form.academicYear}
-              onChange={(e) => setForm({ ...form, academicYear: e.target.value })}
-            />
+            {isQp ? (
+              <Input
+                label="Exam Year"
+                optional
+                placeholder="Optional"
+                value={form.academicYear}
+                onChange={(e) => setForm({ ...form, academicYear: e.target.value })}
+              />
+            ) : (
+              <Select
+                label="Module"
+                optional
+                disabled={modules.length === 0}
+                value={form.moduleId}
+                onChange={(e) => setForm({ ...form, moduleId: e.target.value })}
+              >
+                <option value="">{modules.length === 0 ? 'None' : 'All / General'}</option>
+                {modules.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    M{m.moduleNumber} · {m.title}
+                  </option>
+                ))}
+              </Select>
+            )}
           </div>
 
           <Input
             label="Title"
-            placeholder="File title"
+            placeholder={isQp ? 'Question paper title' : 'Note title'}
             value={form.title}
             onChange={(e) => setForm({ ...form, title: e.target.value })}
             error={errors.title}
@@ -206,7 +232,7 @@ export function TeacherUploadPage() {
               Cancel
             </Button>
             <Button type="submit" disabled={submitting}>
-              {submitting ? 'Uploading...' : 'Upload PDF'}
+              {submitting ? 'Uploading...' : isQp ? 'Upload QP' : 'Upload Note'}
             </Button>
           </div>
         </form>

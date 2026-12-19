@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Building2,
+  ArrowLeft,
   ChevronRight,
   Download,
   FileText,
@@ -9,6 +9,7 @@ import {
   FolderOpen,
   GraduationCap,
   Layers,
+  Pencil,
   Plus,
   Search,
   Trash2,
@@ -22,9 +23,19 @@ import { Button } from '../components/ui/Button';
 import { Input, Select } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
 import { api } from '../services/api';
+import {
+  SEM_BADGE_COLORS,
+  SEM_SUBTITLES,
+  SUBJECT_BADGE_COLORS,
+  fileCountLabel,
+  formatBytes,
+  getBranchMeta,
+  isNotesCategory,
+  isQuestionPaperCategory,
+} from '../utils/academicMeta';
 
 const TABS = [
-  { key: 'structure', label: 'Classes & Subjects' },
+  { key: 'structure', label: 'Branches & Subjects' },
   { key: 'teachers', label: 'Teachers' },
   { key: 'uploads', label: 'Uploads' },
 ];
@@ -36,13 +47,6 @@ const STATUS_TONE = {
   rejected: 'danger',
   deactivated: 'neutral',
 };
-
-function formatBytes(bytes) {
-  const n = Number(bytes);
-  if (!Number.isFinite(n) || n <= 0) return '';
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
-  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 export function AdminDashboardPage() {
   const [tab, setTab] = useState('structure');
@@ -61,15 +65,21 @@ export function AdminDashboardPage() {
   const [modules, setModules] = useState([]);
   const [categories, setCategories] = useState([]);
 
-  // Drill-down selection for Classes & Subjects
+  // Drill-down selection (auto-selects single college so Branches open immediately!)
   const [selectedCollegeId, setSelectedCollegeId] = useState('');
   const [selectedProgrammeId, setSelectedProgrammeId] = useState('');
   const [selectedSemesterId, setSelectedSemesterId] = useState('');
   const [selectedSubjectId, setSelectedSubjectId] = useState('');
+  const [subjectFileTab, setSubjectFileTab] = useState('notes');
+  const [uploadsFilter, setUploadsFilter] = useState('all');
 
-  // Add forms (contextual to current drill-down level)
+  // Compact toggle for secondary management controls
+  const [showAddCollege, setShowAddCollege] = useState(false);
+  const [showManageTypes, setShowManageTypes] = useState(false);
+
+  // Forms
   const [collegeForm, setCollegeForm] = useState({ name: '', code: '' });
-  const [programmeForm, setProgrammeForm] = useState({ name: '', regulation: '' });
+  const [programmeForm, setProgrammeForm] = useState({ name: '', regulation: '2024 Scheme' });
   const [semesterForm, setSemesterForm] = useState({ semesterNumber: '', name: '' });
   const [subjectForm, setSubjectForm] = useState({ code: '', name: '' });
   const [moduleForm, setModuleForm] = useState({ moduleNumber: '', title: '' });
@@ -77,8 +87,16 @@ export function AdminDashboardPage() {
   const [assignForm, setAssignForm] = useState({ teacherId: '', subjectId: '' });
   const [uploadQuery, setUploadQuery] = useState('');
 
-  // Delete confirm modal
+  // Modals
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [editTarget, setEditTarget] = useState(null);
+  const [editForm, setEditForm] = useState({
+    title: '',
+    moduleId: '',
+    categoryId: '',
+    academicYear: '',
+  });
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const refreshSlice = async (keys = []) => {
     const loaders = {
@@ -99,20 +117,53 @@ export function AdminDashboardPage() {
     await Promise.all(targets.map((k) => loaders[k]()));
   };
 
-  const loadAll = async () => {
-    setError('');
-    try {
-      await refreshSlice();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    loadAll();
+    let active = true;
+    setError('');
+    Promise.all([
+      api.adminTeachers(),
+      api.adminAssignments(),
+      api.adminResources(),
+      api.colleges(),
+      api.programmes(),
+      api.semesters(),
+      api.subjects(),
+      api.modules(),
+      api.categories(),
+    ])
+      .then(([t, a, r, col, prog, sem, sub, mod, cat]) => {
+        if (!active) return;
+        const colItems = col.items || [];
+        setTeachers(t.items || []);
+        setAssignments(a.items || []);
+        setResources(r.items || []);
+        setColleges(colItems);
+        setProgrammes(prog.items || []);
+        setSemesters(sem.items || []);
+        setSubjects(sub.items || []);
+        setModules(mod.items || []);
+        setCategories(cat.items || []);
+        if (colItems.length >= 1) {
+          setSelectedCollegeId(String(colItems[0].id));
+        }
+      })
+      .catch((err) => {
+        if (active) setError(err.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
+
+  // Ensure a college stays selected if one exists and none is picked
+  useEffect(() => {
+    if (!selectedCollegeId && colleges.length >= 1) {
+      setSelectedCollegeId(String(colleges[0].id));
+    }
+  }, [colleges, selectedCollegeId]);
 
   const runAction = async (fn, successMsg, refreshKeys = []) => {
     setError('');
@@ -132,32 +183,106 @@ export function AdminDashboardPage() {
   const selectedSubject = subjects.find((s) => String(s.id) === String(selectedSubjectId));
 
   const visibleProgrammes = useMemo(
-    () => programmes.filter((p) => String(p.collegeId) === String(selectedCollegeId)),
+    () =>
+      selectedCollegeId
+        ? programmes.filter((p) => String(p.collegeId) === String(selectedCollegeId))
+        : programmes,
     [programmes, selectedCollegeId]
   );
+
   const visibleSemesters = useMemo(
     () => semesters.filter((s) => String(s.programmeId) === String(selectedProgrammeId)),
     [semesters, selectedProgrammeId]
   );
+
   const visibleSubjects = useMemo(
     () => subjects.filter((s) => String(s.semesterId) === String(selectedSemesterId)),
     [subjects, selectedSemesterId]
   );
+
   const visibleModules = useMemo(
     () => modules.filter((m) => String(m.subjectId) === String(selectedSubjectId)),
     [modules, selectedSubjectId]
   );
 
+  const subjectResources = useMemo(
+    () => resources.filter((r) => String(r.subjectCode) === String(selectedSubject?.code || '')),
+    [resources, selectedSubject]
+  );
+
+  const subjectNotes = useMemo(
+    () => subjectResources.filter((r) => isNotesCategory(r.categoryName)),
+    [subjectResources]
+  );
+
+  const subjectQps = useMemo(
+    () => subjectResources.filter((r) => isQuestionPaperCategory(r.categoryName)),
+    [subjectResources]
+  );
+
+  const displayedSubjectFiles = subjectFileTab === 'qp' ? subjectQps : subjectNotes;
+
+  const assignmentsByTeacher = useMemo(() => {
+    const map = new Map();
+    for (const a of assignments) {
+      const key = String(a.teacherId);
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(a);
+    }
+    return map;
+  }, [assignments]);
+
   const filteredResources = useMemo(() => {
     const q = uploadQuery.trim().toLowerCase();
-    if (!q) return resources;
-    return resources.filter(
-      (r) =>
+    return resources.filter((r) => {
+      if (uploadsFilter === 'notes' && !isNotesCategory(r.categoryName)) return false;
+      if (uploadsFilter === 'qp' && !isQuestionPaperCategory(r.categoryName)) return false;
+      if (!q) return true;
+      return (
         r.title.toLowerCase().includes(q) ||
         r.subjectCode.toLowerCase().includes(q) ||
         r.uploaderName.toLowerCase().includes(q)
-    );
-  }, [resources, uploadQuery]);
+      );
+    });
+  }, [resources, uploadQuery, uploadsFilter]);
+
+  const openEdit = (item) => {
+    const matchedSub = subjects.find((s) => s.code === item.subjectCode);
+    const matchedCat = categories.find((c) => c.name === item.categoryName);
+    setEditTarget({ ...item, resolvedSubjectId: matchedSub?.id });
+    setEditForm({
+      title: item.title || '',
+      moduleId: '',
+      categoryId: matchedCat ? String(matchedCat.id) : '',
+      academicYear: '',
+    });
+  };
+
+  const handleSaveEdit = async (e) => {
+    e.preventDefault();
+    if (!editTarget || !editForm.title.trim() || !editForm.categoryId) {
+      setError('Enter a title and select a type.');
+      return;
+    }
+    setSavingEdit(true);
+    setError('');
+    setMessage('');
+    try {
+      await api.updateUpload(editTarget.id, {
+        title: editForm.title.trim(),
+        categoryId: Number(editForm.categoryId),
+        moduleId: editForm.moduleId ? Number(editForm.moduleId) : null,
+        academicYear: editForm.academicYear.trim() || null,
+      });
+      setEditTarget(null);
+      setMessage('Updated.');
+      await refreshSlice(['resources']);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
@@ -170,7 +295,7 @@ export function AdminDashboardPage() {
       subject: ['subjects'],
       module: ['modules'],
       category: ['categories'],
-      resource: ['resources'],
+      resource: ['resources', 'programmes', 'semesters', 'subjects'],
     };
     await runAction(async () => {
       if (type === 'college') {
@@ -209,6 +334,14 @@ export function AdminDashboardPage() {
     }, `Deleted "${label}".`, refreshMap[type] || []);
   };
 
+  const editModules = useMemo(
+    () =>
+      editTarget?.resolvedSubjectId
+        ? modules.filter((m) => String(m.subjectId) === String(editTarget.resolvedSubjectId))
+        : [],
+    [modules, editTarget]
+  );
+
   return (
     <WorkspaceLayout>
       <div className="space-y-6">
@@ -216,41 +349,69 @@ export function AdminDashboardPage() {
           <h1 className="text-[28px] font-semibold tracking-[-0.02em] text-[#1D1D1F] sm:text-[32px]">
             Admin
           </h1>
-          <Button to="/teacher/upload" size="sm">
+          <Button
+            to={
+              selectedSubjectId
+                ? `/teacher/upload?subject=${selectedSubjectId}&tab=${subjectFileTab}`
+                : '/teacher/upload'
+            }
+            size="sm"
+          >
             <FileUp className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             Upload PDF
           </Button>
         </div>
 
         {/* Clean Segmented Tab Switcher */}
-        <div
-          role="tablist"
-          aria-label="Admin sections"
-          className="inline-flex flex-wrap gap-1 rounded-full bg-[#EBEBED] p-1"
-        >
-          {TABS.map((item) => {
-            const active = tab === item.key;
-            return (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div
+            role="tablist"
+            aria-label="Admin sections"
+            className="inline-flex flex-wrap gap-1 rounded-full bg-[#EBEBED] p-1"
+          >
+            {TABS.map((item) => {
+              const active = tab === item.key;
+              return (
+                <button
+                  key={item.key}
+                  role="tab"
+                  type="button"
+                  aria-selected={active}
+                  onClick={() => {
+                    setTab(item.key);
+                    setMessage('');
+                    setError('');
+                  }}
+                  className={`rounded-full px-5 py-1.5 text-[13px] font-medium whitespace-nowrap transition-all ${
+                    active
+                      ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                      : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {tab === 'structure' && (
+            <div className="flex items-center gap-2">
               <button
-                key={item.key}
-                role="tab"
                 type="button"
-                aria-selected={active}
-                onClick={() => {
-                  setTab(item.key);
-                  setMessage('');
-                  setError('');
-                }}
-                className={`rounded-full px-5 py-1.5 text-[13px] font-medium whitespace-nowrap transition-all ${
-                  active
-                    ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
-                    : 'text-[#6E6E73] hover:text-[#1D1D1F]'
-                }`}
+                onClick={() => setShowManageTypes((p) => !p)}
+                className="h-8 rounded-full border border-[#D2D2D7] bg-white px-3.5 text-[12px] font-medium text-[#424245] hover:border-[#86868B] hover:text-[#1D1D1F]"
               >
-                {item.label}
+                Types ({categories.length})
               </button>
-            );
-          })}
+              <button
+                type="button"
+                onClick={() => setShowAddCollege((p) => !p)}
+                className="h-8 rounded-full border border-[#D2D2D7] bg-white px-3.5 text-[12px] font-medium text-[#424245] hover:border-[#86868B] hover:text-[#1D1D1F]"
+              >
+                + College
+              </button>
+            </div>
+          )}
         </div>
 
         {error && (
@@ -267,237 +428,169 @@ export function AdminDashboardPage() {
         {loading ? (
           <div className="py-12 text-center text-[14px] text-[#6E6E73]">Loading...</div>
         ) : tab === 'structure' ? (
-          <div className="space-y-6">
-            {/* Resource Types Pill Bar (Notes / PYQ / etc.) */}
-            <div className="rounded-[16px] border border-[#E5E5EA] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="text-[13px] font-semibold text-[#1D1D1F]">
-                  Types (Notes, PYQ)
-                </span>
-                <form
-                  className="flex items-center gap-2"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (!categoryName.trim()) {
-                      setError('Enter a type name (e.g. Notes or PYQ).');
-                      return;
-                    }
-                    runAction(async () => {
-                      await api.createCategory({ name: categoryName.trim() });
-                      setCategoryName('');
-                    }, 'Type added.', ['categories']);
-                  }}
-                >
-                  <input
-                    type="text"
-                    aria-label="New resource type"
-                    placeholder="Add type (e.g. Notes)"
-                    value={categoryName}
-                    onChange={(e) => setCategoryName(e.target.value)}
-                    className="h-8 w-[180px] rounded-full border border-[#86868B] bg-white px-3.5 text-[13px] text-[#1D1D1F] placeholder:text-[#6E6E73] focus:border-[#0071E3] focus:outline-none focus:ring-[3px] focus:ring-[#0071E3]/20"
-                  />
-                  <Button type="submit" size="sm">
-                    <Plus className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
-                    Add
-                  </Button>
-                </form>
-              </div>
-              {categories.length > 0 && (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {categories.map((cat) => (
-                    <span
-                      key={cat.id}
-                      className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[#C2DDFB] bg-[#EBF3FC] pl-3 pr-1.5 text-[12px] font-medium text-[#0055B3]"
-                    >
-                      {cat.name}
-                      <button
-                        type="button"
-                        aria-label={`Delete type ${cat.name}`}
-                        onClick={() =>
-                          setDeleteTarget({ type: 'category', id: cat.id, label: cat.name })
-                        }
-                        className="flex h-4 w-4 items-center justify-center rounded-full hover:bg-[#C2DDFB]"
+          <div className="space-y-5">
+            {/* Optional compact Types panel */}
+            {showManageTypes && (
+              <div className="rounded-[16px] border border-[#E5E5EA] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap gap-2">
+                    {categories.map((cat) => (
+                      <span
+                        key={cat.id}
+                        className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[#C2DDFB] bg-[#EBF3FC] pl-3 pr-1.5 text-[12px] font-medium text-[#0055B3]"
                       >
-                        <X className="h-3 w-3" strokeWidth={2} />
-                      </button>
-                    </span>
-                  ))}
+                        {cat.name}
+                        <button
+                          type="button"
+                          aria-label={`Delete type ${cat.name}`}
+                          onClick={() =>
+                            setDeleteTarget({ type: 'category', id: cat.id, label: cat.name })
+                          }
+                          className="flex h-4 w-4 items-center justify-center rounded-full hover:bg-[#C2DDFB]"
+                        >
+                          <X className="h-3 w-3" strokeWidth={2} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                  <form
+                    className="flex items-center gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!categoryName.trim()) {
+                        setError('Enter a type name.');
+                        return;
+                      }
+                      runAction(async () => {
+                        await api.createCategory({ name: categoryName.trim() });
+                        setCategoryName('');
+                      }, 'Type added.', ['categories']);
+                    }}
+                  >
+                    <input
+                      type="text"
+                      aria-label="New resource type"
+                      placeholder="Add type"
+                      value={categoryName}
+                      onChange={(e) => setCategoryName(e.target.value)}
+                      className="h-8 w-[150px] rounded-full border border-[#86868B] bg-white px-3.5 text-[13px] text-[#1D1D1F] placeholder:text-[#6E6E73] focus:border-[#0071E3] focus:outline-none focus:ring-[3px] focus:ring-[#0071E3]/20"
+                    />
+                    <Button type="submit" size="sm">
+                      Add
+                    </Button>
+                  </form>
                 </div>
-              )}
-            </div>
+              </div>
+            )}
 
-            {/* Step-by-step Drill-Down Breadcrumb */}
-            <nav aria-label="Structure path" className="flex flex-wrap items-center gap-1 text-[13px] text-[#6E6E73]">
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedCollegeId('');
-                  setSelectedProgrammeId('');
-                  setSelectedSemesterId('');
-                  setSelectedSubjectId('');
+            {/* Optional Add College panel (or when no colleges exist yet) */}
+            {(showAddCollege || colleges.length === 0) && (
+              <form
+                className="grid grid-cols-1 gap-3 rounded-[16px] border border-[#E5E5EA] bg-white p-4 sm:grid-cols-[1fr_140px_auto] sm:items-end"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!collegeForm.name.trim()) {
+                    setError('Enter a college name.');
+                    return;
+                  }
+                  runAction(async () => {
+                    await api.createCollege(collegeForm);
+                    setCollegeForm({ name: '', code: '' });
+                    setShowAddCollege(false);
+                  }, 'College added.', ['colleges']);
                 }}
-                className={
-                  !selectedCollegeId
-                    ? 'font-semibold text-[#1D1D1F]'
-                    : 'hover:text-[#0066CC] hover:underline'
-                }
               >
-                Colleges
-              </button>
-              {selectedCollege && (
-                <>
-                  <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <Input
+                  compact
+                  label="Add college"
+                  placeholder="College name"
+                  value={collegeForm.name}
+                  onChange={(e) => setCollegeForm({ ...collegeForm, name: e.target.value })}
+                />
+                <Input
+                  compact
+                  label="Code"
+                  optional
+                  placeholder="Short code"
+                  value={collegeForm.code}
+                  onChange={(e) => setCollegeForm({ ...collegeForm, code: e.target.value })}
+                />
+                <Button type="submit" size="sm" className="h-[38px]">
+                  <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                  Add
+                </Button>
+              </form>
+            )}
+
+            {/* College switcher pills only if more than 1 college exists */}
+            {colleges.length > 1 && (
+              <div className="flex flex-wrap gap-2">
+                {colleges.map((c) => (
                   <button
+                    key={c.id}
                     type="button"
                     onClick={() => {
+                      setSelectedCollegeId(String(c.id));
                       setSelectedProgrammeId('');
                       setSelectedSemesterId('');
                       setSelectedSubjectId('');
                     }}
-                    className={
-                      !selectedProgrammeId
-                        ? 'font-semibold text-[#1D1D1F]'
-                        : 'hover:text-[#0066CC] hover:underline'
-                    }
+                    className={`h-8 rounded-full px-4 text-[13px] font-medium transition-colors ${
+                      String(selectedCollegeId) === String(c.id)
+                        ? 'bg-[#1D1D1F] text-white'
+                        : 'border border-[#D2D2D7] bg-white text-[#424245] hover:border-[#86868B]'
+                    }`}
                   >
-                    {selectedCollege.name}
+                    {c.code || c.name}
                   </button>
-                </>
-              )}
-              {selectedProgramme && (
-                <>
-                  <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedSemesterId('');
-                      setSelectedSubjectId('');
-                    }}
-                    className={
-                      !selectedSemesterId
-                        ? 'font-semibold text-[#1D1D1F]'
-                        : 'hover:text-[#0066CC] hover:underline'
-                    }
-                  >
-                    {selectedProgramme.name} ({selectedProgramme.regulation})
-                  </button>
-                </>
-              )}
-              {selectedSemester && (
-                <>
-                  <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                ))}
+              </div>
+            )}
+
+            {/* Back & Context Pills (exact match with Student page!) */}
+            {(selectedProgrammeId || selectedSemesterId || selectedSubjectId) && (
+              <div className="flex flex-wrap items-center gap-2">
+                {selectedSubjectId ? (
                   <button
                     type="button"
                     onClick={() => setSelectedSubjectId('')}
-                    className={
-                      !selectedSubjectId
-                        ? 'font-semibold text-[#1D1D1F]'
-                        : 'hover:text-[#0066CC] hover:underline'
-                    }
+                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D2D2D7] bg-white px-3.5 text-[13px] font-medium text-[#0066CC] hover:border-[#86868B] hover:bg-[#F5F5F7]"
                   >
-                    {selectedSemester.name}
+                    <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    Back to Subjects
                   </button>
-                </>
-              )}
-              {selectedSubject && (
-                <>
-                  <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span className="font-mono text-[12px] font-semibold text-[#1D1D1F]">
-                    {selectedSubject.code}
-                  </span>
-                </>
-              )}
-            </nav>
-
-            {/* LEVEL 1: Colleges */}
-            {!selectedCollegeId && (
-              <div className="space-y-4">
-                <form
-                  className="grid grid-cols-1 gap-3 rounded-[16px] border border-[#E5E5EA] bg-white p-4 sm:grid-cols-[1fr_160px_auto] sm:items-end"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (!collegeForm.name.trim()) {
-                      setError('Enter a college name.');
-                      return;
-                    }
-                    runAction(async () => {
-                      await api.createCollege(collegeForm);
-                      setCollegeForm({ name: '', code: '' });
-                    }, 'College added.', ['colleges']);
-                  }}
-                >
-                  <Input
-                    compact
-                    label="Add college"
-                    placeholder="College name"
-                    value={collegeForm.name}
-                    onChange={(e) => setCollegeForm({ ...collegeForm, name: e.target.value })}
-                  />
-                  <Input
-                    compact
-                    label="Code"
-                    optional
-                    placeholder="Short code"
-                    value={collegeForm.code}
-                    onChange={(e) => setCollegeForm({ ...collegeForm, code: e.target.value })}
-                  />
-                  <Button type="submit" size="sm" className="h-[38px]">
-                    <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-                    Add
-                  </Button>
-                </form>
-
-                {colleges.length === 0 ? (
-                  <EmptyState icon={Building2} title="No colleges yet" />
+                ) : selectedSemesterId ? (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSemesterId('')}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D2D2D7] bg-white px-3.5 text-[13px] font-medium text-[#0066CC] hover:border-[#86868B] hover:bg-[#F5F5F7]"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    Back to Semesters
+                  </button>
                 ) : (
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    {colleges.map((c) => (
-                      <div
-                        key={c.id}
-                        className="group flex items-center justify-between gap-3 rounded-[16px] border border-[#E5E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-all hover:border-[#0071E3]/50"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => setSelectedCollegeId(String(c.id))}
-                          className="flex min-w-0 flex-1 items-center gap-3 text-left"
-                        >
-                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[11px] bg-[#F5F5F7] text-[#1D1D1F]">
-                            <Building2 className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-                          </div>
-                          <div className="min-w-0">
-                            <p className="truncate text-[16px] font-semibold text-[#1D1D1F]">
-                              {c.name}
-                            </p>
-                            {c.code && (
-                              <p className="font-mono text-[12px] text-[#6E6E73]">{c.code}</p>
-                            )}
-                          </div>
-                        </button>
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            aria-label={`Delete ${c.name}`}
-                            onClick={() =>
-                              setDeleteTarget({ type: 'college', id: c.id, label: c.name })
-                            }
-                            className="flex h-8 w-8 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#FEF3F2] hover:text-[#B42318]"
-                          >
-                            <Trash2 className="h-4 w-4" strokeWidth={1.75} />
-                          </button>
-                          <ChevronRight
-                            className="h-4 w-4 text-[#A1A1A6]"
-                            strokeWidth={1.75}
-                            aria-hidden="true"
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedProgrammeId('')}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D2D2D7] bg-white px-3.5 text-[13px] font-medium text-[#0066CC] hover:border-[#86868B] hover:bg-[#F5F5F7]"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    Back to Branches
+                  </button>
+                )}
+
+                {selectedProgramme && (
+                  <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#C2DDFB] bg-[#EBF3FC] px-3.5 text-[13px] font-medium text-[#0055B3]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#0071E3]" aria-hidden="true" />
+                    {selectedProgramme.name} · {selectedProgramme.regulation}
+                    {selectedSemester ? ` · S${selectedSemester.semesterNumber}` : ''}
+                    {selectedSubject ? ` · ${selectedSubject.code}` : ''}
+                  </span>
                 )}
               </div>
             )}
 
-            {/* LEVEL 2: Classes / Branches */}
+            {/* STEP 1: Branches (auto-opened directly for single college!) */}
             {selectedCollegeId && !selectedProgrammeId && (
               <div className="space-y-4">
                 <form
@@ -505,7 +598,7 @@ export function AdminDashboardPage() {
                   onSubmit={(e) => {
                     e.preventDefault();
                     if (!programmeForm.name.trim() || !programmeForm.regulation.trim()) {
-                      setError('Enter both class/branch name and scheme.');
+                      setError('Enter both branch name and scheme.');
                       return;
                     }
                     runAction(async () => {
@@ -514,21 +607,21 @@ export function AdminDashboardPage() {
                         name: programmeForm.name.trim(),
                         regulation: programmeForm.regulation.trim(),
                       });
-                      setProgrammeForm({ name: '', regulation: '' });
-                    }, 'Class added.', ['programmes']);
+                      setProgrammeForm({ name: '', regulation: programmeForm.regulation });
+                    }, 'Branch added.', ['programmes']);
                   }}
                 >
                   <Input
                     compact
-                    label="Add class / branch"
-                    placeholder="Branch or class name"
+                    label={`Add branch${selectedCollege?.code ? ` (${selectedCollege.code})` : ''}`}
+                    placeholder="e.g. IT"
                     value={programmeForm.name}
                     onChange={(e) => setProgrammeForm({ ...programmeForm, name: e.target.value })}
                   />
                   <Input
                     compact
                     label="Scheme"
-                    placeholder="e.g. 2024 Scheme"
+                    placeholder="2024 Scheme"
                     value={programmeForm.regulation}
                     onChange={(e) =>
                       setProgrammeForm({ ...programmeForm, regulation: e.target.value })
@@ -541,66 +634,71 @@ export function AdminDashboardPage() {
                 </form>
 
                 {visibleProgrammes.length === 0 ? (
-                  <EmptyState icon={GraduationCap} title="No classes yet" />
+                  <EmptyState icon={GraduationCap} title="No branches yet" />
                 ) : (
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    {visibleProgrammes.map((p) => (
-                      <div
-                        key={p.id}
-                        className="flex items-center justify-between gap-3 rounded-[16px] border border-[#E5E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-all hover:border-[#0071E3]/50"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => setSelectedProgrammeId(String(p.id))}
-                          className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    {visibleProgrammes.map((p) => {
+                      const meta = getBranchMeta(p.name, p.regulation);
+                      const Icon = meta.icon;
+                      return (
+                        <div
+                          key={p.id}
+                          className="group flex items-center justify-between gap-3 rounded-[16px] border border-[#E5E5EA] bg-white px-5 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-all hover:border-[#0071E3] hover:shadow-[0_4px_14px_rgba(0,0,0,0.06)]"
                         >
-                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[11px] bg-[#EBF3FC] text-[#0055B3]">
-                            <GraduationCap
-                              className="h-5 w-5"
+                          <button
+                            type="button"
+                            onClick={() => setSelectedProgrammeId(String(p.id))}
+                            className="flex min-w-0 flex-1 items-center gap-4 text-left"
+                          >
+                            <div
+                              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] text-white ${meta.bg}`}
+                            >
+                              <Icon className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="truncate text-[16px] font-semibold text-[#1D1D1F]">
+                                {p.name}
+                              </p>
+                              <p className="truncate text-[13px] text-[#6E6E73]">{meta.full}</p>
+                              <span className="mt-1.5 inline-flex h-5 items-center rounded-full bg-[#EBF3FC] px-2.5 text-[11px] font-medium text-[#0055B3] tabular-nums">
+                                {fileCountLabel(p.fileCount)}
+                              </span>
+                            </div>
+                          </button>
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              aria-label={`Delete ${p.name}`}
+                              onClick={() =>
+                                setDeleteTarget({
+                                  type: 'programme',
+                                  id: p.id,
+                                  label: `${p.name} (${p.regulation})`,
+                                })
+                              }
+                              className="flex h-8 w-8 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#FEF3F2] hover:text-[#B42318]"
+                            >
+                              <Trash2 className="h-4 w-4" strokeWidth={1.75} />
+                            </button>
+                            <ChevronRight
+                              className="h-4 w-4 text-[#A1A1A6]"
                               strokeWidth={1.75}
                               aria-hidden="true"
                             />
                           </div>
-                          <div className="min-w-0">
-                            <p className="truncate text-[16px] font-semibold text-[#1D1D1F]">
-                              {p.name}
-                            </p>
-                            <p className="text-[13px] text-[#6E6E73]">{p.regulation}</p>
-                          </div>
-                        </button>
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            aria-label={`Delete ${p.name}`}
-                            onClick={() =>
-                              setDeleteTarget({
-                                type: 'programme',
-                                id: p.id,
-                                label: `${p.name} (${p.regulation})`,
-                              })
-                            }
-                            className="flex h-8 w-8 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#FEF3F2] hover:text-[#B42318]"
-                          >
-                            <Trash2 className="h-4 w-4" strokeWidth={1.75} />
-                          </button>
-                          <ChevronRight
-                            className="h-4 w-4 text-[#A1A1A6]"
-                            strokeWidth={1.75}
-                            aria-hidden="true"
-                          />
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
             )}
 
-            {/* LEVEL 3: Semesters */}
+            {/* STEP 2: Semesters (2-col cards matching Student page!) */}
             {selectedProgrammeId && !selectedSemesterId && (
               <div className="space-y-4">
                 <form
-                  className="grid grid-cols-1 gap-3 rounded-[16px] border border-[#E5E5EA] bg-white p-4 sm:grid-cols-[140px_1fr_auto] sm:items-end"
+                  className="grid grid-cols-1 gap-3 rounded-[16px] border border-[#E5E5EA] bg-white p-4 sm:grid-cols-[130px_1fr_auto] sm:items-end"
                   onSubmit={(e) => {
                     e.preventDefault();
                     if (!semesterForm.semesterNumber || !semesterForm.name.trim()) {
@@ -645,45 +743,90 @@ export function AdminDashboardPage() {
                 {visibleSemesters.length === 0 ? (
                   <EmptyState icon={Layers} title="No semesters yet" />
                 ) : (
-                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-                    {visibleSemesters.map((s) => (
-                      <div
-                        key={s.id}
-                        className="flex flex-col rounded-[16px] border border-[#E5E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-all hover:border-[#0071E3]/50"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="inline-flex h-8 min-w-8 items-center justify-center rounded-[9px] bg-[#F5F5F7] px-2 font-mono text-[13px] font-semibold text-[#1D1D1F] tabular-nums">
-                            S{s.semesterNumber}
-                          </span>
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    {visibleSemesters.map((s, idx) => {
+                      const badgeBg = SEM_BADGE_COLORS[idx % SEM_BADGE_COLORS.length];
+                      return (
+                        <div
+                          key={s.id}
+                          className="flex items-center justify-between gap-3 rounded-[16px] border border-[#E5E5EA] bg-white px-5 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-all hover:border-[#0071E3] hover:shadow-[0_4px_14px_rgba(0,0,0,0.06)]"
+                        >
                           <button
                             type="button"
-                            aria-label={`Delete ${s.name}`}
-                            onClick={() =>
-                              setDeleteTarget({ type: 'semester', id: s.id, label: s.name })
-                            }
-                            className="flex h-7 w-7 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#FEF3F2] hover:text-[#B42318]"
+                            onClick={() => setSelectedSemesterId(String(s.id))}
+                            className="flex min-w-0 flex-1 items-center gap-4 text-left"
                           >
-                            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            <div
+                              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] font-mono text-[14px] font-semibold text-white tabular-nums ${badgeBg}`}
+                            >
+                              S{s.semesterNumber}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="truncate text-[16px] font-semibold text-[#1D1D1F]">
+                                {s.name}
+                              </p>
+                              <p className="text-[13px] text-[#6E6E73]">
+                                {SEM_SUBTITLES[s.semesterNumber] || ''} · {s.subjectCount || 0}{' '}
+                                subjects
+                              </p>
+                            </div>
                           </button>
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              aria-label={`Delete ${s.name}`}
+                              onClick={() =>
+                                setDeleteTarget({ type: 'semester', id: s.id, label: s.name })
+                              }
+                              className="flex h-8 w-8 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#FEF3F2] hover:text-[#B42318]"
+                            >
+                              <Trash2 className="h-4 w-4" strokeWidth={1.75} />
+                            </button>
+                            <ChevronRight
+                              className="h-4 w-4 text-[#A1A1A6]"
+                              strokeWidth={1.75}
+                              aria-hidden="true"
+                            />
+                          </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => setSelectedSemesterId(String(s.id))}
-                          className="mt-4 flex items-center justify-between text-left"
-                        >
-                          <span className="text-[16px] font-semibold text-[#1D1D1F]">{s.name}</span>
-                          <ChevronRight className="h-4 w-4 text-[#A1A1A6]" strokeWidth={1.75} />
-                        </button>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
             )}
 
-            {/* LEVEL 4: Subjects */}
+            {/* STEP 3: Subjects (Dark summary strip + 2-col cards!) */}
             {selectedSemesterId && !selectedSubjectId && (
-              <div className="space-y-4">
+              <div className="space-y-5">
+                <div className="security-band-bg grid grid-cols-3 divide-x divide-white/15 rounded-[16px] px-4 py-5 text-center text-[#F5F5F7]">
+                  <div>
+                    <p className="text-[24px] font-semibold tabular-nums sm:text-[28px]">
+                      {visibleSubjects.length}
+                    </p>
+                    <p className="mt-0.5 text-[11px] font-medium tracking-[0.06em] text-[#A1A1A6] uppercase">
+                      Subjects
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[24px] font-semibold tabular-nums sm:text-[28px]">
+                      S{selectedSemester?.semesterNumber}
+                    </p>
+                    <p className="mt-0.5 text-[11px] font-medium tracking-[0.06em] text-[#A1A1A6] uppercase">
+                      Semester
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[24px] font-semibold tabular-nums sm:text-[28px]">
+                      {String(selectedProgramme?.regulation || '').replace(/\s*scheme\s*/i, '') ||
+                        '—'}
+                    </p>
+                    <p className="mt-0.5 text-[11px] font-medium tracking-[0.06em] text-[#A1A1A6] uppercase">
+                      Scheme
+                    </p>
+                  </div>
+                </div>
+
                 <form
                   className="grid grid-cols-1 gap-3 rounded-[16px] border border-[#E5E5EA] bg-white p-4 sm:grid-cols-[160px_1fr_auto] sm:items-end"
                   onSubmit={(e) => {
@@ -699,7 +842,7 @@ export function AdminDashboardPage() {
                         name: subjectForm.name.trim(),
                       });
                       setSubjectForm({ code: '', name: '' });
-                    }, 'Subject added.', ['subjects']);
+                    }, 'Subject added.', ['subjects', 'semesters']);
                   }}
                 >
                   <Input
@@ -725,228 +868,289 @@ export function AdminDashboardPage() {
                 {visibleSubjects.length === 0 ? (
                   <EmptyState icon={FolderOpen} title="No subjects yet" />
                 ) : (
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    {visibleSubjects.map((sub) => (
-                      <div
-                        key={sub.id}
-                        className="flex flex-col rounded-[16px] border border-[#E5E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-all hover:border-[#0071E3]/50"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex rounded-[6px] bg-[#EBF3FC] px-2 py-0.5 font-mono text-[12px] font-medium text-[#0055B3]">
-                            {sub.code}
-                          </span>
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    {visibleSubjects.map((sub, idx) => {
+                      const badgeBg = SUBJECT_BADGE_COLORS[idx % SUBJECT_BADGE_COLORS.length];
+                      const letter = String(sub.name || sub.code || '?')
+                        .trim()
+                        .charAt(0)
+                        .toUpperCase();
+                      return (
+                        <div
+                          key={sub.id}
+                          className="flex items-center justify-between gap-3 rounded-[14px] border border-[#E5E5EA] bg-white px-4 py-3.5 transition-all hover:border-[#0071E3] hover:bg-[#FAFAFC]"
+                        >
                           <button
                             type="button"
-                            aria-label={`Delete ${sub.name}`}
-                            onClick={() =>
-                              setDeleteTarget({
-                                type: 'subject',
-                                id: sub.id,
-                                label: `${sub.code} ${sub.name}`,
-                              })
-                            }
-                            className="flex h-7 w-7 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#FEF3F2] hover:text-[#B42318]"
+                            onClick={() => setSelectedSubjectId(String(sub.id))}
+                            className="flex min-w-0 flex-1 items-center gap-3.5 text-left"
                           >
-                            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            <div
+                              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] text-[14px] font-semibold text-white ${badgeBg}`}
+                            >
+                              {letter}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="truncate text-[15px] font-semibold text-[#1D1D1F]">
+                                {sub.name}
+                              </p>
+                              <div className="mt-0.5 flex items-center gap-2">
+                                <span className="font-mono text-[12px] text-[#6E6E73]">
+                                  {sub.code}
+                                </span>
+                                <span className="text-[12px] text-[#0066CC] tabular-nums">
+                                  {fileCountLabel(sub.fileCount)}
+                                </span>
+                              </div>
+                            </div>
                           </button>
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              aria-label={`Delete ${sub.name}`}
+                              onClick={() =>
+                                setDeleteTarget({
+                                  type: 'subject',
+                                  id: sub.id,
+                                  label: `${sub.code} ${sub.name}`,
+                                })
+                              }
+                              className="flex h-8 w-8 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#FEF3F2] hover:text-[#B42318]"
+                            >
+                              <Trash2 className="h-4 w-4" strokeWidth={1.75} />
+                            </button>
+                            <ChevronRight
+                              className="h-4 w-4 text-[#A1A1A6]"
+                              strokeWidth={1.75}
+                              aria-hidden="true"
+                            />
+                          </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => setSelectedSubjectId(String(sub.id))}
-                          className="mt-3 flex items-start justify-between gap-2 text-left"
-                        >
-                          <span className="text-[16px] font-semibold leading-[1.3] text-[#1D1D1F]">
-                            {sub.name}
-                          </span>
-                          <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-[#A1A1A6]" />
-                        </button>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
             )}
 
-            {/* LEVEL 5: Modules */}
+            {/* STEP 4: Inside Subject — Summary Strip + Modules + Notes/QP Files */}
             {selectedSubjectId && (
-              <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-6">
+                <div className="security-band-bg grid grid-cols-3 divide-x divide-white/15 rounded-[16px] px-4 py-5 text-center text-[#F5F5F7]">
                   <div>
-                    <h2 className="text-[18px] font-semibold text-[#1D1D1F]">
-                      {selectedSubject?.code} — {selectedSubject?.name}
-                    </h2>
+                    <p className="text-[24px] font-semibold tabular-nums sm:text-[28px]">
+                      {visibleModules.length}
+                    </p>
+                    <p className="mt-0.5 text-[11px] font-medium tracking-[0.06em] text-[#A1A1A6] uppercase">
+                      Modules
+                    </p>
                   </div>
-                  <Button to={`/teacher/upload?subject=${selectedSubjectId}`} size="sm">
-                    <FileUp className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                    Upload PDF here
-                  </Button>
+                  <div>
+                    <p className="text-[24px] font-semibold tabular-nums sm:text-[28px]">
+                      {subjectNotes.length}
+                    </p>
+                    <p className="mt-0.5 text-[11px] font-medium tracking-[0.06em] text-[#A1A1A6] uppercase">
+                      Notes
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[24px] font-semibold tabular-nums sm:text-[28px]">
+                      {subjectQps.length}
+                    </p>
+                    <p className="mt-0.5 text-[11px] font-medium tracking-[0.06em] text-[#A1A1A6] uppercase">
+                      QPs
+                    </p>
+                  </div>
                 </div>
 
-                <form
-                  className="grid grid-cols-1 gap-3 rounded-[16px] border border-[#E5E5EA] bg-white p-4 sm:grid-cols-[140px_1fr_auto] sm:items-end"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (!moduleForm.moduleNumber || !moduleForm.title.trim()) {
-                      setError('Enter module number and title.');
-                      return;
-                    }
-                    runAction(async () => {
-                      await api.createModule({
-                        subjectId: Number(selectedSubjectId),
-                        moduleNumber: Number(moduleForm.moduleNumber),
-                        title: moduleForm.title.trim(),
-                      });
-                      setModuleForm({ moduleNumber: '', title: '' });
-                    }, 'Module added.', ['modules']);
-                  }}
-                >
-                  <Input
-                    compact
-                    type="number"
-                    min={1}
-                    label="Module #"
-                    placeholder="1"
-                    value={moduleForm.moduleNumber}
-                    onChange={(e) =>
-                      setModuleForm({ ...moduleForm, moduleNumber: e.target.value })
-                    }
-                  />
-                  <Input
-                    compact
-                    label="Module title"
-                    placeholder="Title"
-                    value={moduleForm.title}
-                    onChange={(e) => setModuleForm({ ...moduleForm, title: e.target.value })}
-                  />
-                  <Button type="submit" size="sm" className="h-[38px]">
-                    <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-                    Add
-                  </Button>
-                </form>
+                {/* Modules */}
+                <section className="space-y-3">
+                  <h2 className="text-[17px] font-semibold text-[#1D1D1F]">Modules</h2>
+                  <form
+                    className="grid grid-cols-1 gap-3 rounded-[16px] border border-[#E5E5EA] bg-white p-4 sm:grid-cols-[120px_1fr_auto] sm:items-end"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!moduleForm.moduleNumber || !moduleForm.title.trim()) {
+                        setError('Enter module number and title.');
+                        return;
+                      }
+                      runAction(async () => {
+                        await api.createModule({
+                          subjectId: Number(selectedSubjectId),
+                          moduleNumber: Number(moduleForm.moduleNumber),
+                          title: moduleForm.title.trim(),
+                        });
+                        setModuleForm({ moduleNumber: '', title: '' });
+                      }, 'Module added.', ['modules']);
+                    }}
+                  >
+                    <Input
+                      compact
+                      type="number"
+                      min={1}
+                      label="Module #"
+                      placeholder="1"
+                      value={moduleForm.moduleNumber}
+                      onChange={(e) =>
+                        setModuleForm({ ...moduleForm, moduleNumber: e.target.value })
+                      }
+                    />
+                    <Input
+                      compact
+                      label="Module title"
+                      placeholder="Title"
+                      value={moduleForm.title}
+                      onChange={(e) => setModuleForm({ ...moduleForm, title: e.target.value })}
+                    />
+                    <Button type="submit" size="sm" className="h-[38px]">
+                      <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                      Add
+                    </Button>
+                  </form>
 
-                {visibleModules.length === 0 ? (
-                  <EmptyState icon={Layers} title="No modules yet" />
-                ) : (
-                  <div className="overflow-hidden rounded-[14px] border border-[#E5E5EA] bg-white">
-                    {visibleModules.map((m) => (
-                      <div
-                        key={m.id}
-                        className="flex items-center justify-between gap-4 border-b border-[#E5E5EA] px-5 py-3.5 last:border-b-0"
-                      >
-                        <div className="flex items-center gap-3">
-                          <span className="inline-flex h-7 min-w-7 items-center justify-center rounded-[8px] bg-[#F5F5F7] px-2 font-mono text-[12px] font-semibold text-[#1D1D1F] tabular-nums">
-                            M{m.moduleNumber}
-                          </span>
-                          <span className="text-[15px] font-medium text-[#1D1D1F]">{m.title}</span>
-                        </div>
-                        <button
-                          type="button"
-                          aria-label={`Delete module ${m.title}`}
-                          onClick={() =>
-                            setDeleteTarget({
-                              type: 'module',
-                              id: m.id,
-                              label: `M${m.moduleNumber} ${m.title}`,
-                            })
-                          }
-                          className="flex h-8 w-8 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#FEF3F2] hover:text-[#B42318]"
+                  {visibleModules.length === 0 ? (
+                    <EmptyState icon={Layers} title="No modules yet" />
+                  ) : (
+                    <div className="overflow-hidden rounded-[14px] border border-[#E5E5EA] bg-white">
+                      {visibleModules.map((m) => (
+                        <div
+                          key={m.id}
+                          className="flex items-center justify-between gap-4 border-b border-[#E5E5EA] px-5 py-3.5 last:border-b-0"
                         >
-                          <Trash2 className="h-4 w-4" strokeWidth={1.75} />
-                        </button>
-                      </div>
-                    ))}
+                          <div className="flex items-center gap-3">
+                            <span className="inline-flex h-7 min-w-7 items-center justify-center rounded-[8px] bg-[#F5F5F7] px-2 font-mono text-[12px] font-semibold text-[#1D1D1F] tabular-nums">
+                              M{m.moduleNumber}
+                            </span>
+                            <span className="text-[15px] font-medium text-[#1D1D1F]">
+                              {m.title}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            aria-label={`Delete module ${m.title}`}
+                            onClick={() =>
+                              setDeleteTarget({
+                                type: 'module',
+                                id: m.id,
+                                label: `M${m.moduleNumber} ${m.title}`,
+                              })
+                            }
+                            className="flex h-8 w-8 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#FEF3F2] hover:text-[#B42318]"
+                          >
+                            <Trash2 className="h-4 w-4" strokeWidth={1.75} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+
+                {/* Notes / Question Papers inside this subject */}
+                <section className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="inline-flex gap-1 rounded-full bg-[#EBEBED] p-1">
+                      <button
+                        type="button"
+                        onClick={() => setSubjectFileTab('notes')}
+                        className={`rounded-full px-4 py-1 text-[13px] font-medium transition-all ${
+                          subjectFileTab === 'notes'
+                            ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                            : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                        }`}
+                      >
+                        Notes ({subjectNotes.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSubjectFileTab('qp')}
+                        className={`rounded-full px-4 py-1 text-[13px] font-medium transition-all ${
+                          subjectFileTab === 'qp'
+                            ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                            : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                        }`}
+                      >
+                        Question Papers ({subjectQps.length})
+                      </button>
+                    </div>
+                    <Button
+                      to={`/teacher/upload?subject=${selectedSubjectId}&tab=${subjectFileTab}`}
+                      size="sm"
+                      variant="outline"
+                    >
+                      <FileUp className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                      Upload {subjectFileTab === 'qp' ? 'QP' : 'Note'}
+                    </Button>
                   </div>
-                )}
+
+                  {displayedSubjectFiles.length === 0 ? (
+                    <EmptyState
+                      icon={FileText}
+                      title={
+                        subjectFileTab === 'qp' ? 'No question papers yet' : 'No notes yet'
+                      }
+                    />
+                  ) : (
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                      {displayedSubjectFiles.map((item) => (
+                        <div
+                          key={item.id}
+                          className="flex items-center justify-between gap-4 rounded-[16px] border border-[#E5E5EA] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <Link
+                              to={`/resources/${item.id}`}
+                              className="block truncate text-[15px] font-semibold text-[#1D1D1F] hover:text-[#0066CC]"
+                            >
+                              {item.title}
+                            </Link>
+                            <p className="mt-0.5 text-[12px] text-[#6E6E73] tabular-nums">
+                              {item.uploaderName} · {formatBytes(item.fileSizeBytes)}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1">
+                            <a
+                              href={api.downloadUrl(item.id)}
+                              aria-label={`Download ${item.title}`}
+                              className="flex h-8 w-8 items-center justify-center rounded-full text-[#0066CC] hover:bg-[#EBF3FC]"
+                            >
+                              <Download className="h-4 w-4" strokeWidth={1.75} />
+                            </a>
+                            <button
+                              type="button"
+                              aria-label={`Edit ${item.title}`}
+                              onClick={() => openEdit(item)}
+                              className="flex h-8 w-8 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F]"
+                            >
+                              <Pencil className="h-4 w-4" strokeWidth={1.75} />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Delete ${item.title}`}
+                              onClick={() =>
+                                setDeleteTarget({
+                                  type: 'resource',
+                                  id: item.id,
+                                  label: item.title,
+                                })
+                              }
+                              className="flex h-8 w-8 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#FEF3F2] hover:text-[#B42318]"
+                            >
+                              <Trash2 className="h-4 w-4" strokeWidth={1.75} />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
               </div>
             )}
           </div>
         ) : tab === 'teachers' ? (
-          <div className="space-y-6">
-            {teachers.length === 0 ? (
-              <EmptyState icon={UserCheck} title="No teacher accounts yet" />
-            ) : (
-              <div className="overflow-hidden rounded-[14px] border border-[#E5E5EA] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[640px] border-collapse text-left">
-                    <thead>
-                      <tr className="h-10 border-b border-[#E5E5EA] bg-[#F5F5F7] text-[12px] font-semibold text-[#6E6E73]">
-                        <th className="px-4">Name</th>
-                        <th className="px-4">Email</th>
-                        <th className="px-4">Status</th>
-                        <th className="px-4 text-right">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {teachers.map((t) => (
-                        <tr key={t.id} className="border-b border-[#E5E5EA] last:border-b-0">
-                          <td className="px-4 py-3 text-[14px] font-medium text-[#1D1D1F]">
-                            {t.fullName}
-                          </td>
-                          <td className="px-4 py-3 text-[13px] text-[#6E6E73]">{t.email}</td>
-                          <td className="px-4 py-3">
-                            <Badge tone={STATUS_TONE[t.accountStatus] || 'neutral'}>
-                              {t.accountStatus}
-                            </Badge>
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <div className="inline-flex gap-2">
-                              {t.accountStatus !== 'active' && (
-                                <Button
-                                  size="sm"
-                                  onClick={() =>
-                                    runAction(
-                                      () => api.updateTeacherStatus(t.id, { status: 'active' }),
-                                      'Teacher approved.',
-                                      ['teachers']
-                                    )
-                                  }
-                                >
-                                  {t.accountStatus === 'pending' ? 'Approve' : 'Reactivate'}
-                                </Button>
-                              )}
-                              {t.accountStatus === 'pending' && (
-                                <Button
-                                  size="sm"
-                                  variant="danger"
-                                  onClick={() =>
-                                    runAction(
-                                      () => api.updateTeacherStatus(t.id, { status: 'rejected' }),
-                                      'Teacher rejected.',
-                                      ['teachers', 'assignments']
-                                    )
-                                  }
-                                >
-                                  Reject
-                                </Button>
-                              )}
-                              {t.accountStatus === 'active' && (
-                                <Button
-                                  size="sm"
-                                  variant="danger"
-                                  onClick={() =>
-                                    runAction(
-                                      () => api.updateTeacherStatus(t.id, { status: 'suspended' }),
-                                      'Teacher suspended.',
-                                      ['teachers', 'assignments']
-                                    )
-                                  }
-                                >
-                                  Suspend
-                                </Button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-
-            {/* Assign Subject to Teacher */}
+          <div className="space-y-5">
+            {/* Quick Assign Subject Bar */}
             <form
-              className="grid grid-cols-1 gap-3 rounded-[16px] border border-[#E5E5EA] bg-white p-5 sm:grid-cols-[1fr_1.4fr_auto] sm:items-end"
+              className="grid grid-cols-1 gap-3 rounded-[16px] border border-[#E5E5EA] bg-white p-4 sm:grid-cols-[1fr_1.4fr_auto] sm:items-end"
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!assignForm.teacherId || !assignForm.subjectId) {
@@ -964,7 +1168,7 @@ export function AdminDashboardPage() {
             >
               <Select
                 compact
-                label="Teacher"
+                label="Assign teacher"
                 value={assignForm.teacherId}
                 onChange={(e) => setAssignForm({ ...assignForm, teacherId: e.target.value })}
               >
@@ -988,7 +1192,7 @@ export function AdminDashboardPage() {
                 </option>
                 {subjects.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.programmeName} · {s.semesterName} · {s.code} — {s.name}
+                    {s.programmeName} · S{s.semesterNumber} · {s.code} — {s.name}
                   </option>
                 ))}
               </Select>
@@ -997,50 +1201,137 @@ export function AdminDashboardPage() {
               </Button>
             </form>
 
-            {/* Current Assignments List */}
-            {assignments.length > 0 && (
-              <div className="overflow-hidden rounded-[14px] border border-[#E5E5EA] bg-white">
-                <div className="border-b border-[#E5E5EA] bg-[#F5F5F7] px-5 py-2.5 text-[12px] font-semibold text-[#6E6E73]">
-                  Assigned Subjects
-                </div>
-                {assignments.map((a) => (
-                  <div
-                    key={`${a.teacherId}-${a.subjectId}`}
-                    className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E5EA] px-5 py-3 last:border-b-0"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-[14px] font-medium text-[#1D1D1F]">
-                        {a.teacherName}{' '}
-                        <span className="font-normal text-[#6E6E73]">→</span>{' '}
-                        <span className="font-mono text-[12px] text-[#0055B3]">{a.subjectCode}</span>{' '}
-                        {a.subjectName}
-                      </p>
-                      <p className="text-[12px] text-[#6E6E73]">
-                        {a.programmeName} ({a.regulation}) · {a.semesterName}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        runAction(
-                          () => api.removeAssignment(a.teacherId, a.subjectId),
-                          'Assignment removed.',
-                          ['assignments']
-                        )
-                      }
-                      className="rounded-full border border-[#FECDCA] bg-[#FEF3F2] px-3 py-1 text-[12px] font-medium text-[#B42318] hover:bg-[#FEE4E2]"
+            {/* Teachers List with Inline Assigned Subject Pills */}
+            {teachers.length === 0 ? (
+              <EmptyState icon={UserCheck} title="No teacher accounts yet" />
+            ) : (
+              <div className="space-y-3">
+                {teachers.map((t) => {
+                  const assigned = assignmentsByTeacher.get(String(t.id)) || [];
+                  return (
+                    <div
+                      key={t.id}
+                      className="rounded-[16px] border border-[#E5E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
                     >
-                      Remove
-                    </button>
-                  </div>
-                ))}
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-[16px] font-semibold text-[#1D1D1F]">
+                              {t.fullName}
+                            </p>
+                            <Badge tone={STATUS_TONE[t.accountStatus] || 'neutral'}>
+                              {t.accountStatus}
+                            </Badge>
+                          </div>
+                          <p className="mt-0.5 text-[13px] text-[#6E6E73]">{t.email}</p>
+                        </div>
+
+                        <div className="flex shrink-0 gap-2">
+                          {t.accountStatus !== 'active' && (
+                            <Button
+                              size="sm"
+                              onClick={() =>
+                                runAction(
+                                  () => api.updateTeacherStatus(t.id, { status: 'active' }),
+                                  'Teacher approved.',
+                                  ['teachers']
+                                )
+                              }
+                            >
+                              {t.accountStatus === 'pending' ? 'Approve' : 'Reactivate'}
+                            </Button>
+                          )}
+                          {t.accountStatus === 'pending' && (
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              onClick={() =>
+                                runAction(
+                                  () => api.updateTeacherStatus(t.id, { status: 'rejected' }),
+                                  'Teacher rejected.',
+                                  ['teachers', 'assignments']
+                                )
+                              }
+                            >
+                              Reject
+                            </Button>
+                          )}
+                          {t.accountStatus === 'active' && (
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              onClick={() =>
+                                runAction(
+                                  () => api.updateTeacherStatus(t.id, { status: 'suspended' }),
+                                  'Teacher suspended.',
+                                  ['teachers', 'assignments']
+                                )
+                              }
+                            >
+                              Suspend
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+
+                      {assigned.length > 0 && (
+                        <div className="mt-3 flex flex-wrap gap-2 border-t border-[#E5E5EA] pt-3">
+                          {assigned.map((a) => (
+                            <span
+                              key={`${a.teacherId}-${a.subjectId}`}
+                              className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[#C2DDFB] bg-[#EBF3FC] pl-3 pr-1.5 text-[12px] font-medium text-[#0055B3]"
+                            >
+                              {a.programmeName} · {a.subjectCode}
+                              <button
+                                type="button"
+                                aria-label={`Remove ${a.subjectCode} from ${t.fullName}`}
+                                onClick={() =>
+                                  runAction(
+                                    () => api.removeAssignment(a.teacherId, a.subjectId),
+                                    'Assignment removed.',
+                                    ['assignments']
+                                  )
+                                }
+                                className="flex h-4 w-4 items-center justify-center rounded-full hover:bg-[#C2DDFB]"
+                              >
+                                <X className="h-3 w-3" strokeWidth={2} />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
         ) : (
+          /* Uploads Tab */
           <div className="space-y-4">
-            {resources.length > 0 && (
-              <div className="relative max-w-[320px]">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="inline-flex gap-1 rounded-full bg-[#EBEBED] p-1">
+                {[
+                  { key: 'all', label: 'All' },
+                  { key: 'notes', label: 'Notes' },
+                  { key: 'qp', label: 'Question Papers' },
+                ].map((f) => (
+                  <button
+                    key={f.key}
+                    type="button"
+                    onClick={() => setUploadsFilter(f.key)}
+                    className={`rounded-full px-4 py-1 text-[13px] font-medium transition-all ${
+                      uploadsFilter === f.key
+                        ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                        : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative w-full sm:w-[260px]">
                 <Search
                   className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#6E6E73]"
                   strokeWidth={1.75}
@@ -1054,7 +1345,7 @@ export function AdminDashboardPage() {
                   className="h-[38px] w-full rounded-full border border-[#86868B] bg-white pr-4 pl-10 text-[14px] text-[#1D1D1F] placeholder:text-[#6E6E73] focus:border-[#0071E3] focus:outline-none focus:ring-[3px] focus:ring-[#0071E3]/20"
                 />
               </div>
-            )}
+            </div>
 
             {filteredResources.length === 0 ? (
               <EmptyState
@@ -1069,44 +1360,45 @@ export function AdminDashboardPage() {
                 }
               />
             ) : (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 {filteredResources.map((item) => (
                   <div
                     key={item.id}
-                    className="flex flex-col rounded-[16px] border border-[#E5E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
+                    className="flex items-center justify-between gap-4 rounded-[16px] border border-[#E5E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <Badge tone="info">{item.categoryName}</Badge>
-                      <span className="text-[12px] text-[#6E6E73] tabular-nums">
-                        {formatBytes(item.fileSizeBytes)}
-                      </span>
-                    </div>
-                    <Link
-                      to={`/resources/${item.id}`}
-                      className="mt-3 line-clamp-2 text-[16px] font-semibold text-[#1D1D1F] hover:text-[#0066CC]"
-                    >
-                      {item.title}
-                    </Link>
-                    <p className="mt-1 text-[13px] text-[#6E6E73]">
-                      {item.subjectCode} · {item.uploaderName}
-                    </p>
-                    <div className="mt-4 flex items-center justify-between border-t border-[#E5E5EA] pt-3.5">
-                      <div className="flex items-center gap-4">
-                        <Link
-                          to={`/resources/${item.id}`}
-                          className="inline-flex items-center gap-1 text-[13px] font-medium text-[#0066CC] hover:underline"
-                        >
-                          <FileText className="h-3.5 w-3.5" strokeWidth={1.75} />
-                          Preview
-                        </Link>
-                        <a
-                          href={api.downloadUrl(item.id)}
-                          className="inline-flex items-center gap-1 text-[13px] font-medium text-[#424245] hover:text-[#1D1D1F]"
-                        >
-                          <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
-                          PDF
-                        </a>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge tone="info">{item.categoryName}</Badge>
+                        <span className="text-[12px] text-[#6E6E73] tabular-nums">
+                          {formatBytes(item.fileSizeBytes)}
+                        </span>
                       </div>
+                      <Link
+                        to={`/resources/${item.id}`}
+                        className="mt-2 block truncate text-[15px] font-semibold text-[#1D1D1F] hover:text-[#0066CC]"
+                      >
+                        {item.title}
+                      </Link>
+                      <p className="mt-0.5 text-[12px] text-[#6E6E73]">
+                        {item.subjectCode} · {item.uploaderName}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <a
+                        href={api.downloadUrl(item.id)}
+                        aria-label={`Download ${item.title}`}
+                        className="flex h-8 w-8 items-center justify-center rounded-full text-[#0066CC] hover:bg-[#EBF3FC]"
+                      >
+                        <Download className="h-4 w-4" strokeWidth={1.75} />
+                      </a>
+                      <button
+                        type="button"
+                        aria-label={`Edit ${item.title}`}
+                        onClick={() => openEdit(item)}
+                        className="flex h-8 w-8 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F]"
+                      >
+                        <Pencil className="h-4 w-4" strokeWidth={1.75} />
+                      </button>
                       <button
                         type="button"
                         aria-label={`Delete ${item.title}`}
@@ -1125,6 +1417,60 @@ export function AdminDashboardPage() {
           </div>
         )}
       </div>
+
+      {/* Edit PDF Modal */}
+      <Modal open={Boolean(editTarget)} onClose={() => setEditTarget(null)} title="Edit file">
+        <form onSubmit={handleSaveEdit} className="space-y-4">
+          <Input
+            label="Title"
+            value={editForm.title}
+            onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
+          />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Select
+              label="Type"
+              value={editForm.categoryId}
+              onChange={(e) => setEditForm({ ...editForm, categoryId: e.target.value })}
+            >
+              <option value="">Select</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </Select>
+            {editModules.length > 0 && (
+              <Select
+                label="Module"
+                optional
+                value={editForm.moduleId}
+                onChange={(e) => setEditForm({ ...editForm, moduleId: e.target.value })}
+              >
+                <option value="">All / General</option>
+                {editModules.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    M{m.moduleNumber} · {m.title}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </div>
+          <Input
+            label="Year"
+            optional
+            value={editForm.academicYear}
+            onChange={(e) => setEditForm({ ...editForm, academicYear: e.target.value })}
+          />
+          <div className="flex justify-end gap-3 pt-2">
+            <Button variant="outline" onClick={() => setEditTarget(null)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={savingEdit}>
+              {savingEdit ? 'Saving...' : 'Save'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       <Modal
         open={Boolean(deleteTarget)}

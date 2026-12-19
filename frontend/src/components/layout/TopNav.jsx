@@ -39,7 +39,7 @@ export function TopNav({ minimal = false }) {
           <span className="flex h-6 w-6 items-center justify-center rounded-[7px] bg-[#1D1D1F] text-white">
             <BookOpen className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden="true" />
           </span>
-          <span>KTU Academic Hub</span>
+          <span>Ilahia Notes</span>
         </Link>
 
         {!minimal && user && (

@@ -1,25 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  Activity,
   ArrowLeft,
-  Brain,
-  Building,
   ChevronRight,
-  Cog,
-  Cpu,
   Download,
   FileText,
   FolderOpen,
   GraduationCap,
-  Laptop,
   Layers,
   Search,
   SearchX,
-  Sprout,
-  Utensils,
   X,
-  Zap,
 } from 'lucide-react';
 import { WorkspaceLayout } from '../components/layout/WorkspaceLayout';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -29,62 +20,16 @@ import { Pagination } from '../components/ui/Pagination';
 import { SkeletonCard } from '../components/ui/Skeleton';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
-
-// Visual metadata only (labels & icons for known branch codes; all records come from DB)
-const BRANCH_META = {
-  CSE: { full: 'Computer Science and Engineering', icon: Laptop, bg: 'bg-[#0071E3]' },
-  ECE: { full: 'Electronics and Communication Engineering', icon: Cpu, bg: 'bg-[#0E7490]' },
-  EEE: { full: 'Electrical and Electronics Engineering', icon: Zap, bg: 'bg-[#B45309]' },
-  ME: { full: 'Mechanical Engineering', icon: Cog, bg: 'bg-[#4F46E5]' },
-  CE: { full: 'Civil Engineering', icon: Building, bg: 'bg-[#B42318]' },
-  BME: { full: 'Biomedical Engineering', icon: Activity, bg: 'bg-[#7E3AF2]' },
-  FT: { full: 'Food Technology', icon: Utensils, bg: 'bg-[#15803D]' },
-  AGRI: { full: 'Agricultural Engineering', icon: Sprout, bg: 'bg-[#166534]' },
-  'AI & DS': { full: 'Artificial Intelligence and Data Science', icon: Brain, bg: 'bg-[#4338CA]' },
-};
-
-const SEM_SUBTITLES = {
-  1: 'First year · Part 1',
-  2: 'First year · Part 2',
-  3: 'Second year · Part 1',
-  4: 'Second year · Part 2',
-  5: 'Third year · Part 1',
-  6: 'Third year · Part 2',
-  7: 'Fourth year · Part 1',
-  8: 'Fourth year · Part 2',
-};
-
-const SUBJECT_BADGE_COLORS = [
-  'bg-[#0071E3]',
-  'bg-[#0E7490]',
-  'bg-[#15803D]',
-  'bg-[#7E3AF2]',
-  'bg-[#B42318]',
-  'bg-[#B45309]',
-];
-
-const SEM_BADGE_COLORS = [
-  'bg-[#0055B3]',
-  'bg-[#0E7490]',
-  'bg-[#0066CC]',
-  'bg-[#1D1D1F]',
-  'bg-[#0071E3]',
-  'bg-[#0E7490]',
-  'bg-[#4F46E5]',
-  'bg-[#161617]',
-];
-
-function formatBytes(bytes) {
-  const n = Number(bytes);
-  if (!Number.isFinite(n) || n <= 0) return '';
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
-  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function fileCountLabel(count) {
-  const n = Number(count || 0);
-  return `${n} ${n === 1 ? 'file' : 'files'}`;
-}
+import {
+  SEM_BADGE_COLORS,
+  SEM_SUBTITLES,
+  SUBJECT_BADGE_COLORS,
+  fileCountLabel,
+  formatBytes,
+  getBranchMeta,
+  isNotesCategory,
+  isQuestionPaperCategory,
+} from '../utils/academicMeta';
 
 export function ResourcesPage() {
   const { user } = useAuth();
@@ -154,9 +99,9 @@ export function ResourcesPage() {
   const activeCategory = useMemo(() => {
     if (categories.length === 0) return null;
     if (tab === 'qp') {
-      return categories.find((c) => /question|pyq/i.test(c.name)) || null;
+      return categories.find((c) => isQuestionPaperCategory(c.name)) || null;
     }
-    return categories.find((c) => /note/i.test(c.name)) || null;
+    return categories.find((c) => isNotesCategory(c.name)) || null;
   }, [categories, tab]);
 
   const activeCategoryId = activeCategory ? String(activeCategory.id) : '';
@@ -639,11 +584,7 @@ export function ResourcesPage() {
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 {visibleProgrammes.map((prog) => {
-                  const meta = BRANCH_META[prog.name] || {
-                    full: prog.regulation,
-                    icon: GraduationCap,
-                    bg: 'bg-[#0071E3]',
-                  };
+                  const meta = getBranchMeta(prog.name, prog.regulation);
                   const Icon = meta.icon;
                   return (
                     <button
