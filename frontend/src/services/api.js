@@ -74,10 +74,17 @@ export const api = {
   previewUrl: (id) => `/api/resources/${id}/preview`,
   downloadUrl: (id) => `/api/resources/${id}/download`,
 
-  // Teacher
+  // Teacher (Shared Subject Control)
   teacherSubjects: () => apiRequest('/teacher/subjects'),
+  teacherSubjectResources: (subjectId) => apiRequest(`/teacher/subjects/${subjectId}/resources`),
+  teacherCreateModule: (subjectId, payload) =>
+    apiRequest(`/teacher/subjects/${subjectId}/modules`, { method: 'POST', body: payload }),
+  teacherDeleteModule: (subjectId, moduleId) =>
+    apiRequest(`/teacher/subjects/${subjectId}/modules/${moduleId}`, { method: 'DELETE' }),
   teacherUploads: () => apiRequest('/teacher/uploads'),
   uploadPdf: (formData) => apiRequest('/teacher/uploads', { method: 'POST', body: formData }),
+  updateUpload: (id, payload) =>
+    apiRequest(`/teacher/uploads/${id}`, { method: 'PATCH', body: payload }),
   deleteOwnUpload: (id) => apiRequest(`/teacher/uploads/${id}`, { method: 'DELETE' }),
 
   // Admin

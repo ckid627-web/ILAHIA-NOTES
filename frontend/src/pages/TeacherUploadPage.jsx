@@ -77,7 +77,9 @@ export function TeacherUploadPage() {
     setSubmitting(true);
     try {
       await api.uploadPdf(payload);
-      navigate('/teacher', { replace: true });
+      navigate(form.subjectId ? `/teacher?subject=${form.subjectId}` : '/teacher', {
+        replace: true,
+      });
     } catch (err) {
       setServerError(err.message);
     } finally {

@@ -54,16 +54,20 @@ All require authentication:
 
 ---
 
-## Teacher Workspace (`/api/teacher`)
+## Teacher Workspace (`/api/teacher`) — Shared Subject Control
 
-Requires role `teacher` (or `admin`):
+Requires role `teacher` (scoped to assigned subjects) or `admin` (all subjects):
 
 | Method | Path | Description |
 | :--- | :--- | :--- |
-| `GET` | `/api/teacher/subjects` | Subjects assigned to the logged-in teacher |
-| `GET` | `/api/teacher/uploads` | Files uploaded by the logged-in teacher |
-| `POST` | `/api/teacher/uploads` | `multipart/form-data` (`file`, `subjectId`, `moduleId?`, `categoryId`, `title`, `academicYear?`). Verifies subject assignment, `.pdf` ext, `%PDF-` magic bytes & size cap; stores UUID file outside MySQL and publishes directly (`status = 'active'`) |
-| `DELETE` | `/api/teacher/uploads/:id` | Deletes teacher's own uploaded resource + stored PDF |
+| `GET` | `/api/teacher/subjects` | Assigned subjects for teachers; all subjects for admins |
+| `GET` | `/api/teacher/subjects/:subjectId/resources` | All PDFs inside an assigned subject |
+| `POST` | `/api/teacher/subjects/:subjectId/modules` | Adds a module inside an assigned subject |
+| `DELETE` | `/api/teacher/subjects/:subjectId/modules/:moduleId` | Deletes an empty module inside an assigned subject |
+| `GET` | `/api/teacher/uploads` | Files uploaded by the logged-in user |
+| `POST` | `/api/teacher/uploads` | `multipart/form-data` (`file`, `subjectId`, `moduleId?`, `categoryId`, `title`, `academicYear?`). Verifies subject access, `.pdf` ext, `%PDF-` magic bytes & size cap; stores UUID file in private Supabase Storage and publishes directly (`status = 'active'`) |
+| `PATCH` | `/api/teacher/uploads/:id` | Updates title, module, type, or year of a PDF inside an assigned subject (or Admin) |
+| `DELETE` | `/api/teacher/uploads/:id` | Deletes a PDF inside an assigned subject (or Admin) + removes stored file |
 
 ---
 
