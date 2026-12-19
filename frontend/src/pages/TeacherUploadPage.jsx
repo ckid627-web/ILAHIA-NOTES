@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { WorkspaceLayout } from '../components/layout/WorkspaceLayout';
 import { Input, Select } from '../components/ui/Input';
@@ -113,16 +113,16 @@ export function TeacherUploadPage() {
 
   return (
     <WorkspaceLayout>
-      <div className="mx-auto max-w-[600px] space-y-5">
+      <div className="mx-auto max-w-[560px] space-y-6">
         <Link
           to={form.subjectId ? `/teacher?subject=${form.subjectId}` : '/teacher'}
-          className="inline-flex items-center gap-1.5 text-[14px] font-medium text-[#0066CC] hover:underline"
+          className="-mb-3 inline-flex items-center gap-0.5 text-[15px] text-[#0066CC] hover:opacity-75"
         >
-          <ArrowLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+          <ChevronLeft className="-ml-1 h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
           Teacher
         </Link>
 
-        <h1 className="text-[28px] font-semibold tracking-[-0.02em] text-[#1D1D1F]">
+        <h1 className="text-[32px] font-semibold tracking-[-0.03em] text-[#1D1D1F]">
           {isQp ? 'Upload Question Paper' : 'Upload Note'}
         </h1>
 
@@ -147,7 +147,7 @@ export function TeacherUploadPage() {
         <form
           onSubmit={handleSubmit}
           noValidate
-          className="space-y-4 rounded-[18px] border border-[#E5E5EA] bg-white p-6 shadow-[0_1px_2px_rgba(0,0,0,0.04)] sm:p-7"
+          className="apple-surface space-y-5 p-6 sm:p-7"
         >
           <Select
             label="Subject"

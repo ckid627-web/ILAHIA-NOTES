@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { BookOpen } from 'lucide-react';
 import { TopNav } from '../components/layout/TopNav';
 import { Footer } from '../components/layout/Footer';
 import { Input } from '../components/ui/Input';
@@ -60,17 +59,15 @@ export function LoginPage() {
     <div className="flex min-h-screen flex-col bg-[#F5F5F7]">
       <TopNav minimal />
       <main id="main-content" className="flex flex-1 items-center justify-center px-4 py-12">
-        <div className="w-full max-w-[400px] rounded-[18px] border border-[#E5E5EA] bg-white p-8 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
-          <div className="flex flex-col items-center text-center">
-            <div className="flex h-10 w-10 items-center justify-center rounded-[11px] bg-[#1D1D1F] text-white">
-              <BookOpen className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-            </div>
-            <h1 className="mt-4 text-[24px] font-semibold tracking-[-0.015em] text-[#1D1D1F]">
+        <div className="apple-surface w-full max-w-[380px] p-8 sm:p-9">
+          <div className="text-center">
+            <h1 className="text-[28px] font-semibold leading-[1.14] tracking-[-0.025em] text-[#1D1D1F]">
               Sign in
             </h1>
+            <p className="mt-1.5 text-[14px] text-[#6E6E73]">Ilahia Notes</p>
           </div>
 
-          <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-4">
+          <form onSubmit={handleSubmit} noValidate className="mt-7 space-y-4">
             <Input
               label="Email"
               type="email"
@@ -102,12 +99,12 @@ export function LoginPage() {
             </Button>
           </form>
 
-          <div className="mt-6 flex items-center justify-center gap-3 border-t border-[#E5E5EA] pt-5 text-[13px]">
-            <Link to="/register" className="font-medium text-[#0066CC] hover:underline">
+          <div className="mt-7 flex items-center justify-center gap-3 border-t border-[#E5E5EA] pt-5 text-[13px]">
+            <Link to="/register" className="text-[#0066CC] hover:underline">
               Student Register
             </Link>
-            <span className="text-[#D2D2D7]" aria-hidden="true">·</span>
-            <Link to="/teacher-request" className="font-medium text-[#0066CC] hover:underline">
+            <span className="text-[#C7C7CC]" aria-hidden="true">·</span>
+            <Link to="/teacher-request" className="text-[#0066CC] hover:underline">
               Teacher Request
             </Link>
           </div>

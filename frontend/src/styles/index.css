@@ -9,12 +9,14 @@
     scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
 
   h1,
   h2,
   h3 {
     font-family: var(--font-display);
+    letter-spacing: -0.025em;
   }
 
   :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
@@ -23,15 +25,23 @@
   }
 }
 
-.security-band-bg {
-  background:
-    radial-gradient(circle at 18% 20%, rgba(0, 113, 227, 0.18), transparent 52%),
-    radial-gradient(circle at 82% 80%, rgba(14, 116, 144, 0.16), transparent 50%),
-    var(--bg-inverse);
+.apple-surface {
+  background-color: #ffffff;
+  border: 0.5px solid rgba(0, 0, 0, 0.08);
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
 }
 
-.hero-soft-wash {
-  background: linear-gradient(135deg, #fbfbfd 0%, #f5f5f7 55%, #eff5fb 100%);
+.apple-segment-track {
+  background-color: rgba(118, 118, 128, 0.12);
+  border-radius: 9999px;
+  padding: 2px;
+}
+
+.apple-segment-active {
+  background-color: #ffffff;
+  color: #1d1d1f;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -21,16 +21,16 @@ export function Input({
   const isPassword = type === 'password';
   const inputType = isPassword && showPassword ? 'text' : type;
 
-  const describedBy = [error ? errorId : null, helperText && !error ? helperId : null]
-    .filter(Boolean)
-    .join(' ') || undefined;
+  const describedBy =
+    [error ? errorId : null, helperText && !error ? helperId : null].filter(Boolean).join(' ') ||
+    undefined;
 
   return (
     <div className="w-full">
       {label && (
-        <label htmlFor={id} className="mb-1.5 block text-[13px] font-medium text-[#1D1D1F]">
+        <label htmlFor={id} className="mb-1.5 block text-[12px] font-medium text-[#424245]">
           {label}
-          {optional && <span className="ml-1 font-normal text-[#6E6E73]">(Optional)</span>}
+          {optional && <span className="ml-1 font-normal text-[#86868B]">(Optional)</span>}
         </label>
       )}
       <div className="relative">
@@ -40,12 +40,12 @@ export function Input({
           aria-invalid={error ? 'true' : undefined}
           aria-describedby={describedBy}
           className={[
-            'w-full rounded-[10px] border bg-white px-3.5 text-[15px] text-[#1D1D1F] placeholder:text-[#6E6E73] transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-[3px]',
-            compact ? 'h-[38px] text-[14px]' : 'h-[42px]',
+            'w-full rounded-[10px] border bg-white px-3.5 text-[#1D1D1F] placeholder:text-[#86868B] transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-[3px]',
+            compact ? 'h-[36px] text-[14px]' : 'h-[42px] text-[15px]',
             isPassword ? 'pr-11' : '',
             error
               ? 'border-[#B42318] focus:border-[#B42318] focus:ring-[#B42318]/15'
-              : 'border-[#86868B] hover:border-[#6E6E73] focus:border-[#0071E3] focus:ring-[#0071E3]/20',
+              : 'border-[#D2D2D7] hover:border-[#86868B] focus:border-[#0071E3] focus:ring-[#0071E3]/20',
             className,
           ].join(' ')}
           {...props}
@@ -55,23 +55,23 @@ export function Input({
             type="button"
             onClick={() => setShowPassword((prev) => !prev)}
             aria-label={showPassword ? 'Hide password' : 'Show password'}
-            className="absolute inset-y-0 right-1 my-auto flex h-8 w-8 items-center justify-center rounded-full text-[#6E6E73] transition-colors hover:bg-[#F5F5F7] hover:text-[#1D1D1F]"
+            className="absolute inset-y-0 right-1 my-auto flex h-8 w-8 items-center justify-center rounded-full text-[#86868B] transition-colors hover:bg-[#F5F5F7] hover:text-[#1D1D1F]"
           >
             {showPassword ? (
-              <EyeOff className="h-4 w-4" strokeWidth={1.75} />
+              <EyeOff className="h-4 w-4" strokeWidth={1.6} />
             ) : (
-              <Eye className="h-4 w-4" strokeWidth={1.75} />
+              <Eye className="h-4 w-4" strokeWidth={1.6} />
             )}
           </button>
         )}
       </div>
       {error && (
-        <p id={errorId} role="alert" className="mt-1.5 text-[13px] text-[#B42318]">
+        <p id={errorId} role="alert" className="mt-1.5 text-[12px] text-[#B42318]">
           {error}
         </p>
       )}
       {helperText && !error && (
-        <p id={helperId} className="mt-1.5 text-[12px] text-[#6E6E73]">
+        <p id={helperId} className="mt-1.5 text-[12px] text-[#86868B]">
           {helperText}
         </p>
       )}
@@ -98,9 +98,9 @@ export function Select({
   return (
     <div className="w-full">
       {label && (
-        <label htmlFor={id} className="mb-1.5 block text-[13px] font-medium text-[#1D1D1F]">
+        <label htmlFor={id} className="mb-1.5 block text-[12px] font-medium text-[#424245]">
           {label}
-          {optional && <span className="ml-1 font-normal text-[#6E6E73]">(Optional)</span>}
+          {optional && <span className="ml-1 font-normal text-[#86868B]">(Optional)</span>}
         </label>
       )}
       <select
@@ -108,11 +108,11 @@ export function Select({
         aria-invalid={error ? 'true' : undefined}
         aria-describedby={error ? errorId : helperText ? helperId : undefined}
         className={[
-          'w-full rounded-[10px] border bg-white px-3 text-[#1D1D1F] transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-[3px] disabled:cursor-not-allowed disabled:bg-[#F5F5F7] disabled:text-[#6E6E73]',
-          compact ? 'h-[38px] text-[14px]' : 'h-[42px] text-[15px]',
+          'w-full rounded-[10px] border bg-white px-3 text-[#1D1D1F] transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-[3px] disabled:cursor-not-allowed disabled:bg-[#F5F5F7] disabled:text-[#86868B]',
+          compact ? 'h-[36px] text-[14px]' : 'h-[42px] text-[15px]',
           error
             ? 'border-[#B42318] focus:border-[#B42318] focus:ring-[#B42318]/15'
-            : 'border-[#86868B] hover:border-[#6E6E73] focus:border-[#0071E3] focus:ring-[#0071E3]/20',
+            : 'border-[#D2D2D7] hover:border-[#86868B] focus:border-[#0071E3] focus:ring-[#0071E3]/20',
           className,
         ].join(' ')}
         {...props}
@@ -120,12 +120,12 @@ export function Select({
         {children}
       </select>
       {error && (
-        <p id={errorId} role="alert" className="mt-1.5 text-[13px] text-[#B42318]">
+        <p id={errorId} role="alert" className="mt-1.5 text-[12px] text-[#B42318]">
           {error}
         </p>
       )}
       {helperText && !error && (
-        <p id={helperId} className="mt-1.5 text-[12px] text-[#6E6E73]">
+        <p id={helperId} className="mt-1.5 text-[12px] text-[#86868B]">
           {helperText}
         </p>
       )}
@@ -151,9 +151,9 @@ export function Textarea({
   return (
     <div className="w-full">
       {label && (
-        <label htmlFor={id} className="mb-1.5 block text-[13px] font-medium text-[#1D1D1F]">
+        <label htmlFor={id} className="mb-1.5 block text-[12px] font-medium text-[#424245]">
           {label}
-          {optional && <span className="ml-1 font-normal text-[#6E6E73]">(Optional)</span>}
+          {optional && <span className="ml-1 font-normal text-[#86868B]">(Optional)</span>}
         </label>
       )}
       <textarea
@@ -162,21 +162,21 @@ export function Textarea({
         aria-invalid={error ? 'true' : undefined}
         aria-describedby={error ? errorId : helperText ? helperId : undefined}
         className={[
-          'w-full rounded-[10px] border bg-white px-3.5 py-2.5 text-[15px] leading-relaxed text-[#1D1D1F] placeholder:text-[#6E6E73] transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-[3px]',
+          'w-full rounded-[10px] border bg-white px-3.5 py-2.5 text-[15px] leading-relaxed text-[#1D1D1F] placeholder:text-[#86868B] transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-[3px]',
           error
             ? 'border-[#B42318] focus:border-[#B42318] focus:ring-[#B42318]/15'
-            : 'border-[#86868B] hover:border-[#6E6E73] focus:border-[#0071E3] focus:ring-[#0071E3]/20',
+            : 'border-[#D2D2D7] hover:border-[#86868B] focus:border-[#0071E3] focus:ring-[#0071E3]/20',
           className,
         ].join(' ')}
         {...props}
       />
       {error && (
-        <p id={errorId} role="alert" className="mt-1.5 text-[13px] text-[#B42318]">
+        <p id={errorId} role="alert" className="mt-1.5 text-[12px] text-[#B42318]">
           {error}
         </p>
       )}
       {helperText && !error && (
-        <p id={helperId} className="mt-1.5 text-[12px] text-[#6E6E73]">
+        <p id={helperId} className="mt-1.5 text-[12px] text-[#86868B]">
           {helperText}
         </p>
       )}

@@ -16,7 +16,7 @@ export function Pagination({
   return (
     <nav
       aria-label="Pagination"
-      className="flex flex-col items-center justify-between gap-4 border-t border-[#E5E5EA] pt-6 sm:flex-row"
+      className="flex flex-col items-center justify-between gap-4 border-t border-black/[0.08] pt-5 sm:flex-row"
     >
       <p className="text-[13px] text-[#6E6E73] tabular-nums">
         Showing <span className="font-medium text-[#1D1D1F]">{start}–{end}</span> of{' '}

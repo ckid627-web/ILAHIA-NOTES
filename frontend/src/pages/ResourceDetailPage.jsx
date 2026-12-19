@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Download, FileText } from 'lucide-react';
+import { ChevronLeft, Download, FileText } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { WorkspaceLayout } from '../components/layout/WorkspaceLayout';
 import { EmptyState } from '../components/ui/EmptyState';
-import { Badge } from '../components/ui/Badge';
 import { api } from '../services/api';
 
 export function ResourceDetailPage() {
@@ -24,44 +23,48 @@ export function ResourceDetailPage() {
 
   return (
     <WorkspaceLayout>
-      <div className="space-y-5">
+      <div className="space-y-6">
         <Link
           to="/resources"
-          className="inline-flex items-center gap-1.5 text-[14px] font-medium text-[#0066CC] hover:underline"
+          className="-mb-3 inline-flex items-center gap-0.5 text-[15px] text-[#0066CC] hover:opacity-75"
         >
-          <ArrowLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+          <ChevronLeft className="-ml-1 h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
           Library
         </Link>
 
         {loading ? (
-          <div className="py-16 text-center text-[14px] text-[#6E6E73]">Loading...</div>
+          <div className="py-16 text-center text-[14px] text-[#86868B]">Loading...</div>
         ) : error || !resource ? (
           <EmptyState icon={FileText} title={error || 'File not found'} />
         ) : (
-          <div className="overflow-hidden rounded-[16px] border border-[#E5E5EA] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E5E5EA] px-6 py-4">
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-end justify-between gap-4">
               <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone="info">{resource.categoryName}</Badge>
-                  <span className="text-[12px] text-[#6E6E73]">
-                    {resource.programmeName} · {resource.semesterName} · {resource.subjectCode}
-                  </span>
-                </div>
-                <h1 className="mt-1.5 truncate text-[20px] font-semibold tracking-[-0.014em] text-[#1D1D1F]">
+                <p className="text-[13px] text-[#6E6E73]">
+                  {[
+                    resource.categoryName,
+                    resource.programmeName,
+                    resource.semesterName,
+                    resource.subjectCode,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+                <h1 className="mt-1 text-[28px] font-semibold leading-[1.15] tracking-[-0.025em] text-[#1D1D1F] sm:text-[32px]">
                   {resource.title}
                 </h1>
               </div>
 
               <a
                 href={api.downloadUrl(resource.id)}
-                className="inline-flex h-9 items-center gap-2 rounded-full bg-[#0071E3] px-5 text-[14px] font-medium text-white transition-colors hover:bg-[#0066CC]"
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#0071E3] px-4 text-[14px] font-medium text-white transition-colors hover:bg-[#0066CC]"
               >
                 <Download className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                 Download
               </a>
             </div>
 
-            <div className="bg-[#F5F5F7]">
+            <div className="apple-surface overflow-hidden bg-[#F5F5F7]">
               <iframe
                 title={resource.title}
                 src={api.previewUrl(resource.id)}

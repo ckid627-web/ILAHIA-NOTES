@@ -1,28 +1,24 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  ArrowLeft,
   BookOpen,
+  ChevronLeft,
   ChevronRight,
   Download,
   FileText,
-  FileUp,
   FolderOpen,
   Layers,
   Pencil,
-  Plus,
   Trash2,
 } from 'lucide-react';
 import { WorkspaceLayout } from '../components/layout/WorkspaceLayout';
 import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
-import { Badge } from '../components/ui/Badge';
 import { Input, Select } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import {
-  SUBJECT_BADGE_COLORS,
   formatBytes,
   isNotesCategory,
   isQuestionPaperCategory,
@@ -102,9 +98,8 @@ export function TeacherDashboardPage() {
   }, []);
 
   useEffect(() => {
-    if (selectedSubjectId) {
-      loadSubjectDetail(selectedSubjectId);
-    } else {
+    if (selectedSubjectId) loadSubjectDetail(selectedSubjectId);
+    else {
       setSubjectModules([]);
       setSubjectFiles([]);
     }
@@ -218,73 +213,87 @@ export function TeacherDashboardPage() {
     }
   };
 
-  const renderFileCard = (item, showUploader = false) => (
-    <div
-      key={item.id}
-      className="flex items-center justify-between gap-4 rounded-[16px] border border-[#E5E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
-    >
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge tone="info">{item.categoryName}</Badge>
-          <span className="text-[12px] text-[#6E6E73] tabular-nums">
-            {formatBytes(item.fileSizeBytes)}
-          </span>
+  const renderFileRows = (list, showUploader = false) => (
+    <div className="apple-surface overflow-hidden divide-y divide-[#E5E5EA]">
+      {list.map((item) => (
+        <div
+          key={item.id}
+          className="flex items-center justify-between gap-4 px-5 py-3.5 hover:bg-[#F5F5F7]/60"
+        >
+          <Link to={`/resources/${item.id}`} className="flex min-w-0 flex-1 items-center gap-3.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] bg-[#F5F5F7] text-[#424245]">
+              <FileText className="h-[18px] w-[18px]" strokeWidth={1.5} aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-[15px] font-medium text-[#1D1D1F]">{item.title}</p>
+              <p className="mt-0.5 truncate text-[12px] text-[#6E6E73] tabular-nums">
+                {item.moduleTitle ? `Module ${item.moduleNumber}` : item.subjectCode}
+                {item.academicYear ? ` · ${item.academicYear}` : ''}
+                {item.fileSizeBytes ? ` · ${formatBytes(item.fileSizeBytes)}` : ''}
+                {showUploader && item.uploaderName ? ` · ${item.uploaderName}` : ''}
+              </p>
+            </div>
+          </Link>
+          <div className="flex shrink-0 items-center gap-1">
+            <a
+              href={api.downloadUrl(item.id)}
+              aria-label={`Download ${item.title}`}
+              className="flex h-8 w-8 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F]"
+            >
+              <Download className="h-4 w-4" strokeWidth={1.6} />
+            </a>
+            <button
+              type="button"
+              onClick={() => openEdit(item)}
+              aria-label={`Edit ${item.title}`}
+              className="flex h-8 w-8 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F]"
+            >
+              <Pencil className="h-4 w-4" strokeWidth={1.6} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setDeleteTarget({ kind: 'file', id: item.id, label: item.title })}
+              aria-label={`Delete ${item.title}`}
+              className="flex h-8 w-8 items-center justify-center rounded-full text-[#86868B] hover:bg-[#FEF3F2] hover:text-[#B42318]"
+            >
+              <Trash2 className="h-4 w-4" strokeWidth={1.6} />
+            </button>
+          </div>
         </div>
-        <Link
-          to={`/resources/${item.id}`}
-          className="mt-2 block truncate text-[15px] font-semibold text-[#1D1D1F] hover:text-[#0066CC]"
-        >
-          {item.title}
-        </Link>
-        <p className="mt-0.5 text-[12px] text-[#6E6E73]">
-          {item.subjectCode}
-          {item.moduleTitle ? ` · M${item.moduleNumber} ${item.moduleTitle}` : ''}
-          {item.academicYear ? ` · ${item.academicYear}` : ''}
-          {showUploader && item.uploaderName ? ` · ${item.uploaderName}` : ''}
-        </p>
-      </div>
-      <div className="flex shrink-0 items-center gap-1">
-        <Link
-          to={`/resources/${item.id}`}
-          aria-label={`Preview ${item.title}`}
-          className="flex h-8 w-8 items-center justify-center rounded-full text-[#0066CC] hover:bg-[#EBF3FC]"
-        >
-          <FileText className="h-4 w-4" strokeWidth={1.75} />
-        </Link>
-        <a
-          href={api.downloadUrl(item.id)}
-          aria-label={`Download ${item.title}`}
-          className="flex h-8 w-8 items-center justify-center rounded-full text-[#424245] hover:bg-[#F5F5F7]"
-        >
-          <Download className="h-4 w-4" strokeWidth={1.75} />
-        </a>
-        <button
-          type="button"
-          onClick={() => openEdit(item)}
-          aria-label={`Edit ${item.title}`}
-          className="flex h-8 w-8 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F]"
-        >
-          <Pencil className="h-4 w-4" strokeWidth={1.75} />
-        </button>
-        <button
-          type="button"
-          onClick={() => setDeleteTarget({ kind: 'file', id: item.id, label: item.title })}
-          aria-label={`Delete ${item.title}`}
-          className="flex h-8 w-8 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#FEF3F2] hover:text-[#B42318]"
-        >
-          <Trash2 className="h-4 w-4" strokeWidth={1.75} />
-        </button>
-      </div>
+      ))}
     </div>
   );
 
   return (
     <WorkspaceLayout>
       <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <h1 className="text-[28px] font-semibold tracking-[-0.02em] text-[#1D1D1F] sm:text-[32px]">
-            {selectedSubject ? selectedSubject.name : 'Teacher'}
-          </h1>
+        {selectedSubjectId && (
+          <button
+            type="button"
+            onClick={() => setSearchParams({})}
+            className="-mb-3 inline-flex items-center gap-0.5 text-[15px] text-[#0066CC] hover:opacity-75"
+          >
+            <ChevronLeft className="-ml-1 h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+            Subjects
+          </button>
+        )}
+
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="text-[32px] font-semibold leading-[1.1] tracking-[-0.03em] text-[#1D1D1F] sm:text-[36px]">
+              {selectedSubject ? selectedSubject.name : 'Teacher'}
+            </h1>
+            {selectedSubject ? (
+              <p className="mt-1.5 text-[14px] text-[#6E6E73] tabular-nums">
+                {selectedSubject.code} · {subjectModules.length} modules · {subjectNotes.length} notes ·{' '}
+                {subjectQps.length} QPs
+              </p>
+            ) : (
+              <p className="mt-1.5 text-[14px] text-[#6E6E73] tabular-nums">
+                {subjects.length} {subjects.length === 1 ? 'subject' : 'subjects'}
+              </p>
+            )}
+          </div>
           <Button
             to={
               selectedSubjectId
@@ -293,36 +302,12 @@ export function TeacherDashboardPage() {
             }
             size="sm"
           >
-            <FileUp className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             Upload {selectedSubjectId ? (subjectFileTab === 'qp' ? 'QP' : 'Note') : 'PDF'}
           </Button>
         </div>
 
-        {/* Back & Context Pills inside Subject */}
-        {selectedSubjectId ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setSearchParams({})}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D2D2D7] bg-white px-3.5 text-[13px] font-medium text-[#0066CC] hover:border-[#86868B] hover:bg-[#F5F5F7]"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-              Back to Subjects
-            </button>
-            {selectedSubject && (
-              <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#C2DDFB] bg-[#EBF3FC] px-3.5 text-[13px] font-medium text-[#0055B3]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#0071E3]" aria-hidden="true" />
-                {selectedSubject.programmeName} · S{selectedSubject.semesterNumber} ·{' '}
-                {selectedSubject.code}
-              </span>
-            )}
-          </div>
-        ) : (
-          <div
-            role="tablist"
-            aria-label="Teacher sections"
-            className="inline-flex gap-1 rounded-full bg-[#EBEBED] p-1"
-          >
+        {!selectedSubjectId && (
+          <div role="tablist" aria-label="Teacher sections" className="apple-segment-track inline-flex">
             {[
               { key: 'subjects', label: 'Subjects' },
               { key: 'uploads', label: 'My Uploads' },
@@ -339,10 +324,8 @@ export function TeacherDashboardPage() {
                     setMessage('');
                     setSearchParams(item.key === 'uploads' ? { tab: 'uploads' } : {});
                   }}
-                  className={`rounded-full px-5 py-1.5 text-[13px] font-medium transition-all ${
-                    active
-                      ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
-                      : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                  className={`rounded-full px-4 py-1 text-[13px] font-medium transition-all ${
+                    active ? 'apple-segment-active' : 'text-[#6E6E73] hover:text-[#1D1D1F]'
                   }`}
                 >
                   {item.label}
@@ -353,60 +336,31 @@ export function TeacherDashboardPage() {
         )}
 
         {error && (
-          <p role="alert" className="text-[14px] font-medium text-[#B42318]">
+          <p role="alert" className="text-[13px] text-[#B42318]">
             {error}
           </p>
         )}
         {message && (
-          <p role="status" className="text-[14px] font-medium text-[#166534]">
+          <p role="status" className="text-[13px] text-[#166534]">
             {message}
           </p>
         )}
 
         {loading ? (
-          <div className="py-12 text-center text-[14px] text-[#6E6E73]">Loading...</div>
+          <div className="py-12 text-center text-[14px] text-[#86868B]">Loading...</div>
         ) : selectedSubjectId ? (
           loadingDetail ? (
-            <div className="py-12 text-center text-[14px] text-[#6E6E73]">Loading...</div>
+            <div className="py-12 text-center text-[14px] text-[#86868B]">Loading...</div>
           ) : (
-            <div className="space-y-6">
-              {/* Calm dark summary strip (DESIGN.MD --bg-inverse) */}
-              <div className="security-band-bg grid grid-cols-3 divide-x divide-white/15 rounded-[16px] px-4 py-5 text-center text-[#F5F5F7]">
-                <div>
-                  <p className="text-[24px] font-semibold tabular-nums sm:text-[28px]">
-                    {subjectModules.length}
-                  </p>
-                  <p className="mt-0.5 text-[11px] font-medium tracking-[0.06em] text-[#A1A1A6] uppercase">
-                    Modules
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[24px] font-semibold tabular-nums sm:text-[28px]">
-                    {subjectNotes.length}
-                  </p>
-                  <p className="mt-0.5 text-[11px] font-medium tracking-[0.06em] text-[#A1A1A6] uppercase">
-                    Notes
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[24px] font-semibold tabular-nums sm:text-[28px]">
-                    {subjectQps.length}
-                  </p>
-                  <p className="mt-0.5 text-[11px] font-medium tracking-[0.06em] text-[#A1A1A6] uppercase">
-                    QPs
-                  </p>
-                </div>
-              </div>
-
-              {/* Files section: Notes / Question Papers toggle */}
+            <div className="space-y-8">
               <section className="space-y-3">
-                <div className="inline-flex gap-1 rounded-full bg-[#EBEBED] p-1">
+                <div className="apple-segment-track inline-flex">
                   <button
                     type="button"
                     onClick={() => setSearchParams({ subject: selectedSubjectId, tab: 'notes' })}
                     className={`rounded-full px-4 py-1 text-[13px] font-medium transition-all ${
                       subjectFileTab === 'notes'
-                        ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                        ? 'apple-segment-active'
                         : 'text-[#6E6E73] hover:text-[#1D1D1F]'
                     }`}
                   >
@@ -417,7 +371,7 @@ export function TeacherDashboardPage() {
                     onClick={() => setSearchParams({ subject: selectedSubjectId, tab: 'qp' })}
                     className={`rounded-full px-4 py-1 text-[13px] font-medium transition-all ${
                       subjectFileTab === 'qp'
-                        ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                        ? 'apple-segment-active'
                         : 'text-[#6E6E73] hover:text-[#1D1D1F]'
                     }`}
                   >
@@ -433,31 +387,30 @@ export function TeacherDashboardPage() {
                       <Button
                         to={`/teacher/upload?subject=${selectedSubjectId}&tab=${subjectFileTab}`}
                         variant="outline"
+                        size="sm"
                       >
                         Upload {subjectFileTab === 'qp' ? 'QP' : 'Note'}
                       </Button>
                     }
                   />
                 ) : (
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                    {displayedSubjectFiles.map((item) => renderFileCard(item, true))}
-                  </div>
+                  renderFileRows(displayedSubjectFiles, true)
                 )}
               </section>
 
-              {/* Modules section */}
               <section className="space-y-3">
-                <h2 className="text-[17px] font-semibold text-[#1D1D1F]">Modules</h2>
-
+                <h2 className="text-[17px] font-semibold tracking-[-0.015em] text-[#1D1D1F]">
+                  Modules
+                </h2>
                 <form
                   onSubmit={handleAddModule}
-                  className="grid grid-cols-1 gap-3 rounded-[16px] border border-[#E5E5EA] bg-white p-4 sm:grid-cols-[120px_1fr_auto] sm:items-end"
+                  className="apple-surface grid grid-cols-1 gap-3 p-4 sm:grid-cols-[120px_1fr_auto] sm:items-end"
                 >
                   <Input
                     compact
                     type="number"
                     min={1}
-                    label="Module #"
+                    label="Number"
                     placeholder="1"
                     value={moduleForm.moduleNumber}
                     onChange={(e) =>
@@ -466,13 +419,12 @@ export function TeacherDashboardPage() {
                   />
                   <Input
                     compact
-                    label="Module title"
-                    placeholder="Title"
+                    label="Title"
+                    placeholder="Module title"
                     value={moduleForm.title}
                     onChange={(e) => setModuleForm({ ...moduleForm, title: e.target.value })}
                   />
-                  <Button type="submit" size="sm" className="h-[38px]">
-                    <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                  <Button type="submit" size="sm" className="h-[36px]">
                     Add
                   </Button>
                 </form>
@@ -480,17 +432,14 @@ export function TeacherDashboardPage() {
                 {subjectModules.length === 0 ? (
                   <EmptyState icon={Layers} title="No modules yet" />
                 ) : (
-                  <div className="overflow-hidden rounded-[14px] border border-[#E5E5EA] bg-white">
+                  <div className="apple-surface overflow-hidden divide-y divide-[#E5E5EA]">
                     {subjectModules.map((m) => (
-                      <div
-                        key={m.id}
-                        className="flex items-center justify-between gap-4 border-b border-[#E5E5EA] px-5 py-3.5 last:border-b-0"
-                      >
+                      <div key={m.id} className="flex items-center justify-between gap-4 px-5 py-3">
                         <div className="flex items-center gap-3">
-                          <span className="inline-flex h-7 min-w-7 items-center justify-center rounded-[8px] bg-[#F5F5F7] px-2 font-mono text-[12px] font-semibold text-[#1D1D1F] tabular-nums">
+                          <span className="font-mono text-[12px] font-medium text-[#86868B] tabular-nums">
                             M{m.moduleNumber}
                           </span>
-                          <span className="text-[15px] font-medium text-[#1D1D1F]">{m.title}</span>
+                          <span className="text-[15px] text-[#1D1D1F]">{m.title}</span>
                         </div>
                         <button
                           type="button"
@@ -502,9 +451,9 @@ export function TeacherDashboardPage() {
                               label: `M${m.moduleNumber} ${m.title}`,
                             })
                           }
-                          className="flex h-8 w-8 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#FEF3F2] hover:text-[#B42318]"
+                          className="flex h-7 w-7 items-center justify-center rounded-full text-[#86868B] hover:bg-[#FEF3F2] hover:text-[#B42318]"
                         >
-                          <Trash2 className="h-4 w-4" strokeWidth={1.75} />
+                          <Trash2 className="h-3.5 w-3.5" strokeWidth={1.6} />
                         </button>
                       </div>
                     ))}
@@ -517,67 +466,53 @@ export function TeacherDashboardPage() {
           subjects.length === 0 ? (
             <EmptyState
               icon={BookOpen}
-              title={user?.role === 'admin' ? 'No subjects added yet' : 'No subjects assigned'}
+              title={user?.role === 'admin' ? 'No subjects yet' : 'No subjects assigned'}
               action={
                 user?.role === 'admin' ? (
-                  <Button to="/admin" variant="outline">
-                    Add subjects in Admin
+                  <Button to="/admin" variant="outline" size="sm">
+                    Open Admin
                   </Button>
                 ) : null
               }
             />
           ) : (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {subjects.map((s, idx) => {
-                const badgeBg = SUBJECT_BADGE_COLORS[idx % SUBJECT_BADGE_COLORS.length];
-                const letter = String(s.name || s.code || '?').trim().charAt(0).toUpperCase();
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onMouseEnter={() => {
-                      api.modules(s.id).catch(() => {});
-                      api.teacherSubjectResources(s.id).catch(() => {});
-                    }}
-                    onClick={() => {
-                      setError('');
-                      setMessage('');
-                      setSearchParams({ subject: s.id, tab: 'notes' });
-                    }}
-                    className="group flex items-center justify-between gap-4 rounded-[16px] border border-[#E5E5EA] bg-white px-5 py-4 text-left shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-all hover:border-[#0071E3] hover:shadow-[0_4px_14px_rgba(0,0,0,0.06)]"
-                  >
-                    <div className="flex min-w-0 items-center gap-4">
-                      <div
-                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] text-[15px] font-semibold text-white ${badgeBg}`}
-                      >
-                        {letter}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="truncate text-[16px] font-semibold text-[#1D1D1F]">
-                          {s.name}
-                        </p>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[13px] text-[#6E6E73]">
-                          <span className="font-mono text-[12px]">{s.code}</span>
-                          <span>·</span>
-                          <span>
-                            {s.programmeName} · S{s.semesterNumber}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                    <ChevronRight
-                      className="h-5 w-5 shrink-0 text-[#A1A1A6] transition-transform group-hover:translate-x-0.5 group-hover:text-[#0066CC]"
-                      strokeWidth={1.75}
-                      aria-hidden="true"
-                    />
-                  </button>
-                );
-              })}
+            <div className="apple-surface overflow-hidden divide-y divide-[#E5E5EA]">
+              {subjects.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onMouseEnter={() => {
+                    api.modules(s.id).catch(() => {});
+                    api.teacherSubjectResources(s.id).catch(() => {});
+                  }}
+                  onClick={() => {
+                    setError('');
+                    setMessage('');
+                    setSearchParams({ subject: s.id, tab: 'notes' });
+                  }}
+                  className="group flex w-full items-center justify-between gap-4 px-5 py-3.5 text-left transition-colors hover:bg-[#F5F5F7]/70"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-[15px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+                      {s.name}
+                    </p>
+                    <p className="mt-0.5 text-[12px] text-[#6E6E73]">
+                      <span className="font-mono">{s.code}</span> · {s.programmeName} · S
+                      {s.semesterNumber}
+                    </p>
+                  </div>
+                  <ChevronRight
+                    className="h-4 w-4 shrink-0 text-[#C7C7CC] transition-transform group-hover:translate-x-0.5 group-hover:text-[#86868B]"
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                </button>
+              ))}
             </div>
           )
         ) : (
           <div className="space-y-4">
-            <div className="inline-flex gap-1 rounded-full bg-[#EBEBED] p-1">
+            <div className="apple-segment-track inline-flex">
               {[
                 { key: 'all', label: 'All' },
                 { key: 'notes', label: 'Notes' },
@@ -589,7 +524,7 @@ export function TeacherDashboardPage() {
                   onClick={() => setUploadsFilter(f.key)}
                   className={`rounded-full px-4 py-1 text-[13px] font-medium transition-all ${
                     uploadsFilter === f.key
-                      ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                      ? 'apple-segment-active'
                       : 'text-[#6E6E73] hover:text-[#1D1D1F]'
                   }`}
                 >
@@ -599,25 +534,14 @@ export function TeacherDashboardPage() {
             </div>
 
             {filteredUploads.length === 0 ? (
-              <EmptyState
-                icon={FolderOpen}
-                title="No uploads yet"
-                action={
-                  <Button to="/teacher/upload" variant="outline">
-                    Upload PDF
-                  </Button>
-                }
-              />
+              <EmptyState icon={FolderOpen} title="No uploads yet" />
             ) : (
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                {filteredUploads.map((item) => renderFileCard(item, false))}
-              </div>
+              renderFileRows(filteredUploads, false)
             )}
           </div>
         )}
       </div>
 
-      {/* Edit PDF Modal */}
       <Modal open={Boolean(editTarget)} onClose={() => setEditTarget(null)} title="Edit file">
         <form onSubmit={handleSaveEdit} className="space-y-4">
           <Input

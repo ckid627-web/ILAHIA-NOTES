@@ -9,21 +9,19 @@ export function EmptyState({
   return (
     <div
       className={[
-        'flex flex-col items-center justify-center rounded-[14px] px-6 py-16 text-center',
-        bordered ? 'border border-[#E5E5EA] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)]' : '',
+        'flex flex-col items-center justify-center rounded-[16px] px-6 py-16 text-center',
+        bordered ? 'apple-surface' : '',
         className,
       ].join(' ')}
     >
-      {Icon && (
-        <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#E5E5EA] bg-[#F5F5F7] text-[#6E6E73]">
-          <Icon className="h-7 w-7" strokeWidth={1.6} aria-hidden="true" />
-        </div>
-      )}
-      <h3 className="text-[18px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">{title}</h3>
+      {Icon && <Icon className="mb-3 h-7 w-7 text-[#86868B]" strokeWidth={1.35} aria-hidden="true" />}
+      <h3 className="text-[17px] font-semibold tracking-[-0.015em] text-[#1D1D1F]">{title}</h3>
       {description && (
-        <p className="mt-2 max-w-[46ch] text-[15px] leading-[1.5] text-[#6E6E73]">{description}</p>
+        <p className="mt-1.5 max-w-[44ch] text-[14px] leading-[1.5] text-[#6E6E73]">
+          {description}
+        </p>
       )}
-      {action && <div className="mt-6 flex flex-wrap items-center justify-center gap-3">{action}</div>}
+      {action && <div className="mt-5 flex flex-wrap items-center justify-center gap-3">{action}</div>}
     </div>
   );
 }
