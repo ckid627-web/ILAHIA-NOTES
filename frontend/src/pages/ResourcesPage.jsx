@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  ChevronLeft,
+  ArrowLeft,
   ChevronRight,
   Download,
   FileText,
@@ -15,12 +15,15 @@ import {
 import { WorkspaceLayout } from '../components/layout/WorkspaceLayout';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Button } from '../components/ui/Button';
+import { Badge } from '../components/ui/Badge';
 import { Pagination } from '../components/ui/Pagination';
 import { SkeletonCard } from '../components/ui/Skeleton';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import {
+  SEM_BADGE_COLORS,
   SEM_SUBTITLES,
+  SUBJECT_BADGE_COLORS,
   fileCountLabel,
   formatBytes,
   getBranchMeta,
@@ -41,16 +44,17 @@ export function ResourcesPage() {
   const searchQuery = searchParams.get('q') || '';
   const page = Math.max(1, Number.parseInt(searchParams.get('page') || '1', 10) || 1);
 
+  // Instant cache hydration eliminates skeleton flashes on tab/back navigation
   const [categories, setCategories] = useState(() => api.peekCategories()?.items || []);
   const [programmes, setProgrammes] = useState(() => api.peekProgrammes()?.items || []);
-  const [semesters, setSemesters] = useState(() =>
-    selectedProgrammeId ? api.peekSemesters(selectedProgrammeId)?.items || [] : []
+  const [semesters, setSemesters] = useState(
+    () => (selectedProgrammeId ? api.peekSemesters(selectedProgrammeId)?.items || [] : [])
   );
-  const [subjects, setSubjects] = useState(() =>
-    selectedSemesterId ? api.peekSubjects(selectedSemesterId)?.items || [] : []
+  const [subjects, setSubjects] = useState(
+    () => (selectedSemesterId ? api.peekSubjects(selectedSemesterId)?.items || [] : [])
   );
-  const [modules, setModules] = useState(() =>
-    selectedSubjectId ? api.peekModules(selectedSubjectId)?.items || [] : []
+  const [modules, setModules] = useState(
+    () => (selectedSubjectId ? api.peekModules(selectedSubjectId)?.items || [] : [])
   );
 
   const [items, setItems] = useState([]);
@@ -65,6 +69,7 @@ export function ResourcesPage() {
     setDraftQuery(searchQuery);
   }, [searchQuery]);
 
+  // Parallel initial fetch (eliminates sequential categories -> programmes waterfall)
   useEffect(() => {
     let active = true;
     const cachedCats = api.peekCategories()?.items;
@@ -93,13 +98,16 @@ export function ResourcesPage() {
 
   const activeCategory = useMemo(() => {
     if (categories.length === 0) return null;
-    if (tab === 'qp') return categories.find((c) => isQuestionPaperCategory(c.name)) || null;
+    if (tab === 'qp') {
+      return categories.find((c) => isQuestionPaperCategory(c.name)) || null;
+    }
     return categories.find((c) => isNotesCategory(c.name)) || null;
   }, [categories, tab]);
 
   const activeCategoryId = activeCategory ? String(activeCategory.id) : '';
   const activeTabLabel = tab === 'qp' ? 'Question Papers' : 'Notes';
 
+  // Refresh category-scoped real file counts silently in background when tab changes
   useEffect(() => {
     if (!activeCategoryId) return;
     let active = true;
@@ -133,6 +141,7 @@ export function ResourcesPage() {
   const selectedSemester = semesters.find((s) => String(s.id) === selectedSemesterId);
   const selectedSubject = subjects.find((s) => String(s.id) === selectedSubjectId);
 
+  // Load semesters for selected branch (instant from cache + silent refresh)
   useEffect(() => {
     if (!selectedProgrammeId) {
       setSemesters([]);
@@ -162,6 +171,7 @@ export function ResourcesPage() {
     };
   }, [selectedProgrammeId, activeCategoryId]);
 
+  // Load subjects for selected semester (instant from cache + silent refresh)
   useEffect(() => {
     if (!selectedSemesterId) {
       setSubjects([]);
@@ -191,6 +201,7 @@ export function ResourcesPage() {
     };
   }, [selectedSemesterId, activeCategoryId]);
 
+  // Load modules for selected subject (instant from cache)
   useEffect(() => {
     if (!selectedSubjectId) {
       setModules([]);
@@ -278,72 +289,35 @@ export function ResourcesPage() {
   };
 
   const headingTitle = searchQuery.trim()
-    ? 'Results'
+    ? `Search ${activeTabLabel}`
     : selectedSubject
     ? selectedSubject.name
     : selectedSemester
-    ? selectedSemester.name
+    ? `${selectedSemester.name} · ${activeTabLabel}`
     : selectedProgramme
-    ? selectedProgramme.name
+    ? `${selectedProgramme.name} · ${activeTabLabel}`
     : activeTabLabel;
-
-  const subtitle = searchQuery.trim()
-    ? `${fileCountLabel(pagination.total)} matching “${searchQuery.trim()}”`
-    : selectedSubject
-    ? `${selectedSubject.code} · ${fileCountLabel(pagination.total)}`
-    : selectedSemester
-    ? `${subjects.length} ${subjects.length === 1 ? 'subject' : 'subjects'} · ${selectedProgramme?.name || ''} · ${selectedProgramme?.regulation || ''}`
-    : selectedProgramme
-    ? `${selectedProgramme.regulation} · ${activeTabLabel}`
-    : `${visibleProgrammes.length} ${visibleProgrammes.length === 1 ? 'branch' : 'branches'}${activeScheme ? ` · ${activeScheme}` : ''}`;
-
-  const backAction = searchQuery
-    ? { label: 'Back', onClick: clearSearch }
-    : selectedSubjectId
-    ? {
-        label: selectedSemester?.name || 'Subjects',
-        onClick: () => updateParams({ subject: '', module: '', page: '' }),
-      }
-    : selectedSemesterId
-    ? {
-        label: selectedProgramme?.name || 'Semesters',
-        onClick: () => updateParams({ sem: '', subject: '', module: '', page: '' }),
-      }
-    : selectedProgrammeId
-    ? {
-        label: activeTabLabel,
-        onClick: () => setSearchParams({ tab, ...(activeScheme ? { scheme: activeScheme } : {}) }),
-      }
-    : null;
 
   return (
     <WorkspaceLayout>
-      <div className="space-y-6">
-        {/* Back link (native iOS/macOS style) */}
-        {backAction && (
-          <button
-            type="button"
-            onClick={backAction.onClick}
-            className="-mb-3 inline-flex items-center gap-0.5 text-[15px] text-[#0066CC] transition-opacity hover:opacity-75"
-          >
-            <ChevronLeft className="h-[18px] w-[18px] -ml-1" strokeWidth={1.75} aria-hidden="true" />
-            {backAction.label}
-          </button>
-        )}
-
-        {/* Header: SF Pro Large Title + quiet metadata + subtle search */}
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div className="min-w-0">
-            <h1 className="text-[32px] font-semibold leading-[1.1] tracking-[-0.03em] text-[#1D1D1F] sm:text-[36px]">
+      <div className="space-y-8">
+        {/* Header Row */}
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            {!selectedProgrammeId && !searchQuery && (
+              <p className="text-[12px] font-semibold tracking-[0.06em] text-[#0066CC] uppercase">
+                Select branch
+              </p>
+            )}
+            <h1 className="mt-1 text-[32px] font-semibold leading-[1.12] tracking-[-0.028em] text-[#1D1D1F] sm:text-[38px]">
               {headingTitle}
             </h1>
-            <p className="mt-1.5 text-[14px] text-[#6E6E73] tabular-nums">{subtitle}</p>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2.5">
-            <form onSubmit={handleSearchSubmit} className="relative w-full sm:w-[220px]">
+          <div className="flex flex-wrap items-center gap-3">
+            <form onSubmit={handleSearchSubmit} className="relative w-full sm:w-[250px]">
               <Search
-                className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#86868B]"
+                className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#6E6E73]"
                 strokeWidth={1.75}
                 aria-hidden="true"
               />
@@ -352,15 +326,15 @@ export function ResourcesPage() {
                 aria-label={`Search ${activeTabLabel}`}
                 value={draftQuery}
                 onChange={(e) => setDraftQuery(e.target.value)}
-                placeholder="Search"
-                className="h-[34px] w-full rounded-full border border-transparent bg-black/[0.06] pr-8 pl-8.5 text-[14px] text-[#1D1D1F] placeholder:text-[#86868B] transition-colors focus:border-[#0071E3] focus:bg-white focus:outline-none focus:ring-[3px] focus:ring-[#0071E3]/20"
+                placeholder={`Search ${activeTabLabel.toLowerCase()}`}
+                className="h-[38px] w-full rounded-full border border-[#86868B] bg-white pr-9 pl-10 text-[14px] text-[#1D1D1F] placeholder:text-[#6E6E73] transition-colors hover:border-[#6E6E73] focus:border-[#0071E3] focus:outline-none focus:ring-[3px] focus:ring-[#0071E3]/20"
               />
               {(draftQuery || searchQuery) && (
                 <button
                   type="button"
                   onClick={clearSearch}
                   aria-label="Clear search"
-                  className="absolute top-1/2 right-2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-[#86868B] hover:text-[#1D1D1F]"
+                  className="absolute top-1/2 right-2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F]"
                 >
                   <X className="h-3.5 w-3.5" strokeWidth={1.75} />
                 </button>
@@ -368,19 +342,69 @@ export function ResourcesPage() {
             </form>
 
             {(user?.role === 'teacher' || user?.role === 'admin') && (
-              <Button
-                to={
-                  selectedSubjectId
-                    ? `/teacher/upload?subject=${selectedSubjectId}&tab=${tab}`
-                    : `/teacher/upload?tab=${tab}`
-                }
-                size="sm"
-              >
-                Upload
+              <Button to="/teacher/upload" size="sm">
+                Upload PDF
               </Button>
             )}
           </div>
         </div>
+
+        {/* Back & Context Pills (Screenshot 3 style, DESIGN.MD tokens) */}
+        {(selectedProgrammeId || selectedSemesterId || selectedSubjectId || searchQuery) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {searchQuery ? (
+              <button
+                type="button"
+                onClick={clearSearch}
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D2D2D7] bg-white px-3.5 text-[13px] font-medium text-[#0066CC] hover:border-[#86868B] hover:bg-[#F5F5F7]"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                Back
+              </button>
+            ) : selectedSubjectId ? (
+              <button
+                type="button"
+                onClick={() => updateParams({ subject: '', module: '', page: '' })}
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D2D2D7] bg-white px-3.5 text-[13px] font-medium text-[#0066CC] hover:border-[#86868B] hover:bg-[#F5F5F7]"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                Back to Subjects
+              </button>
+            ) : selectedSemesterId ? (
+              <button
+                type="button"
+                onClick={() => updateParams({ sem: '', subject: '', module: '', page: '' })}
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D2D2D7] bg-white px-3.5 text-[13px] font-medium text-[#0066CC] hover:border-[#86868B] hover:bg-[#F5F5F7]"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                Back to Semesters
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() =>
+                  setSearchParams({
+                    tab,
+                    ...(activeScheme ? { scheme: activeScheme } : {}),
+                  })
+                }
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D2D2D7] bg-white px-3.5 text-[13px] font-medium text-[#0066CC] hover:border-[#86868B] hover:bg-[#F5F5F7]"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                Back to Branches
+              </button>
+            )}
+
+            {selectedProgramme && !searchQuery && (
+              <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#C2DDFB] bg-[#EBF3FC] px-3.5 text-[13px] font-medium text-[#0055B3]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#0071E3]" aria-hidden="true" />
+                {selectedProgramme.name} · {selectedProgramme.regulation}
+                {selectedSemester ? ` · S${selectedSemester.semesterNumber}` : ''}
+                {selectedSubject ? ` · ${selectedSubject.code}` : ''}
+              </span>
+            )}
+          </div>
+        )}
 
         {error && (
           <p role="alert" className="text-[14px] text-[#B42318]">
@@ -388,25 +412,25 @@ export function ResourcesPage() {
           </p>
         )}
 
-        {/* STEP 4: Subject Modules & PDFs (or Search Results) */}
+        {/* STEP 4: Subject Modules & PDF Files (or Global Search Results) */}
         {showFiles ? (
           <div className="space-y-5">
             {selectedSubjectId && modules.length > 0 && (
               <div
-                className="apple-segment-track inline-flex max-w-full flex-wrap gap-0.5"
+                className="flex flex-wrap items-center gap-2"
                 role="group"
                 aria-label="Filter by module"
               >
                 <button
                   type="button"
                   onClick={() => updateParams({ module: '', page: '' })}
-                  className={`rounded-full px-3.5 py-1 text-[13px] font-medium transition-all ${
+                  className={`h-8 rounded-full px-4 text-[13px] font-medium transition-colors ${
                     !selectedModuleId
-                      ? 'apple-segment-active'
-                      : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                      ? 'bg-[#1D1D1F] text-white'
+                      : 'border border-[#D2D2D7] bg-white text-[#424245] hover:border-[#86868B] hover:text-[#1D1D1F]'
                   }`}
                 >
-                  All
+                  All modules
                 </button>
                 {modules.map((m) => {
                   const active = selectedModuleId === String(m.id);
@@ -415,11 +439,13 @@ export function ResourcesPage() {
                       key={m.id}
                       type="button"
                       onClick={() => updateParams({ module: active ? '' : m.id, page: '' })}
-                      className={`rounded-full px-3.5 py-1 text-[13px] font-medium transition-all ${
-                        active ? 'apple-segment-active' : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                      className={`h-8 rounded-full px-4 text-[13px] font-medium transition-colors ${
+                        active
+                          ? 'bg-[#0071E3] text-white'
+                          : 'border border-[#D2D2D7] bg-white text-[#424245] hover:border-[#86868B] hover:text-[#1D1D1F]'
                       }`}
                     >
-                      M{m.moduleNumber}
+                      M{m.moduleNumber} · {m.title}
                     </button>
                   );
                 })}
@@ -427,7 +453,10 @@ export function ResourcesPage() {
             )}
 
             {loadingFiles ? (
-              <SkeletonCard />
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <SkeletonCard />
+                <SkeletonCard />
+              </div>
             ) : items.length === 0 ? (
               <EmptyState
                 icon={searchQuery ? SearchX : FileText}
@@ -438,15 +467,11 @@ export function ResourcesPage() {
                 }
                 action={
                   searchQuery ? (
-                    <Button variant="outline" size="sm" onClick={clearSearch}>
+                    <Button variant="outline" onClick={clearSearch}>
                       Clear search
                     </Button>
                   ) : selectedModuleId ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => updateParams({ module: '', page: '' })}
-                    >
+                    <Button variant="outline" onClick={() => updateParams({ module: '', page: '' })}>
                       Show all modules
                     </Button>
                   ) : null
@@ -454,45 +479,41 @@ export function ResourcesPage() {
               />
             ) : (
               <>
-                <div className="apple-surface overflow-hidden divide-y divide-[#E5E5EA]">
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                   {items.map((item) => (
                     <div
                       key={item.id}
-                      className="flex items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-[#F5F5F7]/60"
+                      className="flex items-center justify-between gap-4 rounded-[16px] border border-[#E5E5EA] bg-white p-6 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-colors hover:border-[#D2D2D7]"
                     >
-                      <Link
-                        to={`/resources/${item.id}`}
-                        className="flex min-w-0 flex-1 items-center gap-3.5"
-                      >
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] bg-[#F5F5F7] text-[#424245]">
-                          <FileText className="h-[18px] w-[18px]" strokeWidth={1.5} aria-hidden="true" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge tone="info">{item.categoryName}</Badge>
+                          <span className="text-[12px] text-[#6E6E73] tabular-nums">
+                            {formatBytes(item.fileSizeBytes)}
+                          </span>
                         </div>
-                        <div className="min-w-0">
-                          <p className="truncate text-[15px] font-medium text-[#1D1D1F]">
-                            {item.title}
-                          </p>
-                          <p className="mt-0.5 truncate text-[13px] text-[#6E6E73] tabular-nums">
-                            {item.moduleTitle
-                              ? `Module ${item.moduleNumber}`
-                              : item.subjectCode}
-                            {item.academicYear ? ` · ${item.academicYear}` : ''}
-                            {item.fileSizeBytes ? ` · ${formatBytes(item.fileSizeBytes)}` : ''}
-                          </p>
-                        </div>
-                      </Link>
-                      <div className="flex shrink-0 items-center gap-3">
                         <Link
                           to={`/resources/${item.id}`}
-                          className="text-[13px] font-medium text-[#0066CC] hover:underline"
+                          className="mt-3 block truncate text-[17px] font-semibold leading-[1.28] tracking-[-0.016em] text-[#1D1D1F] hover:text-[#0066CC]"
                         >
-                          Open
+                          {item.title}
                         </Link>
+                        <p className="mt-1 text-[13px] leading-[1.35] text-[#6E6E73]">
+                          {item.subjectCode}
+                          {item.moduleTitle ? ` · M${item.moduleNumber} ${item.moduleTitle}` : ''}
+                          {item.academicYear ? ` · ${item.academicYear}` : ''}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <Button to={`/resources/${item.id}`} variant="outline" size="sm">
+                          Preview
+                        </Button>
                         <a
                           href={api.downloadUrl(item.id)}
                           aria-label={`Download ${item.title}`}
-                          className="flex h-8 w-8 items-center justify-center rounded-full text-[#6E6E73] transition-colors hover:bg-[#F5F5F7] hover:text-[#1D1D1F]"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#0071E3] text-white transition-colors hover:bg-[#0066CC]"
                         >
-                          <Download className="h-4 w-4" strokeWidth={1.6} aria-hidden="true" />
+                          <Download className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                         </a>
                       </div>
                     </div>
@@ -511,17 +532,22 @@ export function ResourcesPage() {
             )}
           </div>
         ) : loadingInit || loadingStep ? (
-          <SkeletonCard />
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <SkeletonCard />
+            <SkeletonCard />
+            <SkeletonCard />
+            <SkeletonCard />
+          </div>
         ) : !selectedProgrammeId ? (
-          /* STEP 1: Branches — Single Clean Apple Grouped List (monochrome icons, hairline dividers) */
+          /* STEP 1: Branches / Classes (2-column cards, Image 2 layout + DESIGN.MD tokens) */
           programmes.length === 0 ? (
             <EmptyState
               icon={GraduationCap}
-              title="No branches yet"
+              title="No branches added yet"
               action={
                 user?.role === 'admin' ? (
-                  <Button to="/admin" variant="outline" size="sm">
-                    Open Admin
+                  <Button to="/admin" variant="outline">
+                    Manage in Admin
                   </Button>
                 ) : null
               }
@@ -529,7 +555,11 @@ export function ResourcesPage() {
           ) : (
             <div className="space-y-5">
               {schemes.length > 1 && (
-                <div role="tablist" aria-label="Select scheme" className="apple-segment-track inline-flex">
+                <div
+                  role="tablist"
+                  aria-label="Select scheme"
+                  className="inline-flex flex-wrap gap-1 rounded-full bg-[#EBEBED] p-1"
+                >
                   {schemes.map((scheme) => {
                     const active = scheme === activeScheme;
                     return (
@@ -539,8 +569,10 @@ export function ResourcesPage() {
                         type="button"
                         aria-selected={active}
                         onClick={() => updateParams({ scheme, class: '', sem: '', subject: '' })}
-                        className={`rounded-full px-4 py-1 text-[13px] font-medium transition-all ${
-                          active ? 'apple-segment-active' : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                        className={`rounded-full px-5 py-1.5 text-[13px] font-medium transition-all ${
+                          active
+                            ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                            : 'text-[#6E6E73] hover:text-[#1D1D1F]'
                         }`}
                       >
                         {scheme}
@@ -550,7 +582,7 @@ export function ResourcesPage() {
                 </div>
               )}
 
-              <div className="apple-surface overflow-hidden divide-y divide-[#E5E5EA]">
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                 {visibleProgrammes.map((prog) => {
                   const meta = getBranchMeta(prog.name, prog.regulation);
                   const Icon = meta.icon;
@@ -571,29 +603,29 @@ export function ResourcesPage() {
                           page: '',
                         })
                       }
-                      className="group flex w-full items-center justify-between gap-4 px-5 py-3.5 text-left transition-colors hover:bg-[#F5F5F7]/70"
+                      className="group flex items-center justify-between gap-4 rounded-[16px] border border-[#E5E5EA] bg-white px-6 py-5 text-left shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-all hover:border-[#0071E3] hover:shadow-[0_4px_14px_rgba(0,0,0,0.06)]"
                     >
-                      <div className="flex min-w-0 items-center gap-3.5">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] bg-[#F5F5F7] text-[#424245]">
-                          <Icon className="h-[18px] w-[18px]" strokeWidth={1.5} aria-hidden="true" />
+                      <div className="flex min-w-0 items-center gap-4">
+                        <div
+                          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] text-white ${meta.bg}`}
+                        >
+                          <Icon className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
                         </div>
                         <div className="min-w-0">
-                          <p className="truncate text-[15px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+                          <p className="truncate text-[17px] font-semibold leading-[1.28] tracking-[-0.016em] text-[#1D1D1F]">
                             {prog.name}
                           </p>
-                          <p className="truncate text-[13px] text-[#6E6E73]">{meta.full}</p>
+                          <p className="mt-0.5 truncate text-[13px] leading-[1.35] text-[#6E6E73]">{meta.full}</p>
+                          <span className="mt-2 inline-flex h-5 items-center rounded-full bg-[#EBF3FC] px-2.5 text-[11px] font-medium text-[#0055B3] tabular-nums">
+                            {fileCountLabel(prog.fileCount)}
+                          </span>
                         </div>
                       </div>
-                      <div className="flex shrink-0 items-center gap-2.5">
-                        <span className="text-[13px] text-[#86868B] tabular-nums">
-                          {fileCountLabel(prog.fileCount)}
-                        </span>
-                        <ChevronRight
-                          className="h-4 w-4 text-[#C7C7CC] transition-transform group-hover:translate-x-0.5 group-hover:text-[#86868B]"
-                          strokeWidth={2}
-                          aria-hidden="true"
-                        />
-                      </div>
+                      <ChevronRight
+                        className="h-5 w-5 shrink-0 text-[#A1A1A6] transition-transform group-hover:translate-x-0.5 group-hover:text-[#0066CC]"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
                     </button>
                   );
                 })}
@@ -601,101 +633,152 @@ export function ResourcesPage() {
             </div>
           )
         ) : !selectedSemesterId ? (
-          /* STEP 2: Semesters — Single Clean Apple Grouped List */
+          /* STEP 2: Semesters (2-column cards, Image 3 layout + DESIGN.MD tokens) */
           semesters.length === 0 ? (
-            <EmptyState icon={Layers} title="No semesters yet" />
+            <EmptyState icon={Layers} title="No semesters added yet" />
           ) : (
-            <div className="apple-surface overflow-hidden divide-y divide-[#E5E5EA]">
-              {semesters.map((sem) => (
-                <button
-                  key={sem.id}
-                  type="button"
-                  onMouseEnter={() => {
-                    api.subjects(sem.id, activeCategoryId || undefined).catch(() => {});
-                  }}
-                  onClick={() => updateParams({ sem: sem.id, subject: '', module: '', page: '' })}
-                  className="group flex w-full items-center justify-between gap-4 px-5 py-3.5 text-left transition-colors hover:bg-[#F5F5F7]/70"
-                >
-                  <div className="flex min-w-0 items-center gap-3.5">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] bg-[#F5F5F7] font-mono text-[13px] font-medium text-[#1D1D1F] tabular-nums">
-                      S{sem.semesterNumber}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-[15px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
-                        {sem.name}
-                      </p>
-                      <p className="text-[13px] text-[#6E6E73]">
-                        {SEM_SUBTITLES[sem.semesterNumber] || ''}
-                      </p>
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+              {semesters.map((sem, idx) => {
+                const badgeBg = SEM_BADGE_COLORS[idx % SEM_BADGE_COLORS.length];
+                return (
+                  <button
+                    key={sem.id}
+                    type="button"
+                    onMouseEnter={() => {
+                      api.subjects(sem.id, activeCategoryId || undefined).catch(() => {});
+                    }}
+                    onClick={() => updateParams({ sem: sem.id, subject: '', module: '', page: '' })}
+                    className="group flex items-center justify-between gap-4 rounded-[16px] border border-[#E5E5EA] bg-white px-6 py-5 text-left shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-all hover:border-[#0071E3] hover:shadow-[0_4px_14px_rgba(0,0,0,0.06)]"
+                  >
+                    <div className="flex min-w-0 items-center gap-4">
+                      <div
+                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] font-mono text-[14px] font-semibold text-white tabular-nums ${badgeBg}`}
+                      >
+                        S{sem.semesterNumber}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate text-[17px] font-semibold leading-[1.28] tracking-[-0.016em] text-[#1D1D1F]">
+                          {sem.name}
+                        </p>
+                        <p className="mt-0.5 text-[13px] leading-[1.35] text-[#6E6E73]">
+                          {SEM_SUBTITLES[sem.semesterNumber] || `${sem.subjectCount || 0} subjects`}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2.5">
-                    <span className="text-[13px] text-[#86868B] tabular-nums">
-                      {fileCountLabel(sem.fileCount)}
-                    </span>
                     <ChevronRight
-                      className="h-4 w-4 text-[#C7C7CC] transition-transform group-hover:translate-x-0.5 group-hover:text-[#86868B]"
-                      strokeWidth={2}
+                      className="h-5 w-5 shrink-0 text-[#A1A1A6] transition-transform group-hover:translate-x-0.5 group-hover:text-[#0066CC]"
+                      strokeWidth={1.75}
                       aria-hidden="true"
                     />
-                  </div>
-                </button>
-              ))}
+                  </button>
+                );
+              })}
             </div>
           )
         ) : (
-          /* STEP 3: Subjects — Single Clean Apple Grouped List (zero dark banner!) */
-          subjects.length === 0 ? (
-            <EmptyState
-              icon={FolderOpen}
-              title="No subjects yet"
-              action={
-                user?.role === 'admin' ? (
-                  <Button to="/admin" variant="outline" size="sm">
-                    Add subjects in Admin
-                  </Button>
-                ) : null
-              }
-            />
-          ) : (
-            <div className="apple-surface overflow-hidden divide-y divide-[#E5E5EA]">
-              {subjects.map((sub) => (
-                <button
-                  key={sub.id}
-                  type="button"
-                  onMouseEnter={() => {
-                    api.modules(sub.id).catch(() => {});
-                    api
-                      .resources({
-                        subjectId: sub.id,
-                        categoryId: activeCategoryId || '',
-                        page: 1,
-                      })
-                      .catch(() => {});
-                  }}
-                  onClick={() => updateParams({ subject: sub.id, module: '', page: '' })}
-                  className="group flex w-full items-center justify-between gap-4 px-5 py-3.5 text-left transition-colors hover:bg-[#F5F5F7]/70"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-[15px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
-                      {sub.name}
-                    </p>
-                    <p className="mt-0.5 font-mono text-[12px] text-[#6E6E73]">{sub.code}</p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2.5">
-                    <span className="text-[13px] text-[#86868B] tabular-nums">
-                      {fileCountLabel(sub.fileCount)}
-                    </span>
-                    <ChevronRight
-                      className="h-4 w-4 text-[#C7C7CC] transition-transform group-hover:translate-x-0.5 group-hover:text-[#86868B]"
-                      strokeWidth={2}
-                      aria-hidden="true"
-                    />
-                  </div>
-                </button>
-              ))}
+          /* STEP 3: Subjects (Calm dark summary strip + 2-col cards, Image 4 layout + DESIGN.MD) */
+          <div className="space-y-6">
+            <div className="security-band-bg grid grid-cols-3 divide-x divide-white/15 rounded-[16px] px-6 py-7 text-center text-[#F5F5F7]">
+              <div>
+                <p className="text-[30px] font-semibold leading-[1.08] tracking-[-0.03em] tabular-nums sm:text-[34px]">
+                  {subjects.length}
+                </p>
+                <p className="mt-1.5 text-[11px] font-medium tracking-[0.08em] text-[#A1A1A6] uppercase">
+                  Subjects
+                </p>
+              </div>
+              <div>
+                <p className="text-[30px] font-semibold leading-[1.08] tracking-[-0.03em] tabular-nums sm:text-[34px]">
+                  S{selectedSemester?.semesterNumber}
+                </p>
+                <p className="mt-1.5 text-[11px] font-medium tracking-[0.08em] text-[#A1A1A6] uppercase">
+                  Semester
+                </p>
+              </div>
+              <div>
+                <p className="text-[30px] font-semibold leading-[1.08] tracking-[-0.03em] tabular-nums sm:text-[34px]">
+                  {String(selectedProgramme?.regulation || '').replace(/\s*scheme\s*/i, '') || '—'}
+                </p>
+                <p className="mt-1.5 text-[11px] font-medium tracking-[0.08em] text-[#A1A1A6] uppercase">
+                  Scheme
+                </p>
+              </div>
             </div>
-          )
+
+            {subjects.length === 0 ? (
+              <EmptyState
+                icon={FolderOpen}
+                title="No subjects added yet"
+                action={
+                  user?.role === 'admin' ? (
+                    <Button to="/admin" variant="outline">
+                      Add subjects in Admin
+                    </Button>
+                  ) : null
+                }
+              />
+            ) : (
+              <div className="rounded-[18px] border border-[#E5E5EA] bg-white p-6 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+                <div className="mb-5 flex items-center gap-2.5">
+                  <h2 className="text-[17px] font-semibold tracking-[-0.018em] text-[#1D1D1F]">Subjects</h2>
+                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#F5F5F7] px-2 text-[12px] font-medium text-[#6E6E73] tabular-nums">
+                    {subjects.length}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  {subjects.map((sub, idx) => {
+                    const badgeBg = SUBJECT_BADGE_COLORS[idx % SUBJECT_BADGE_COLORS.length];
+                    const letter = String(sub.name || sub.code || '?').trim().charAt(0).toUpperCase();
+                    return (
+                      <button
+                        key={sub.id}
+                        type="button"
+                        onMouseEnter={() => {
+                          api.modules(sub.id).catch(() => {});
+                          api
+                            .resources({
+                              subjectId: sub.id,
+                              categoryId: activeCategoryId || '',
+                              page: 1,
+                            })
+                            .catch(() => {});
+                        }}
+                        onClick={() => updateParams({ subject: sub.id, module: '', page: '' })}
+                        className="group flex items-center justify-between gap-4 rounded-[14px] border border-[#E5E5EA] bg-white px-4 py-3.5 text-left transition-all hover:border-[#0071E3] hover:bg-[#FAFAFC]"
+                      >
+                        <div className="flex min-w-0 items-center gap-3.5">
+                          <div
+                            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] text-[14px] font-semibold text-white ${badgeBg}`}
+                          >
+                            {letter}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="truncate text-[15px] font-semibold text-[#1D1D1F]">
+                              {sub.name}
+                            </p>
+                            <div className="mt-0.5 flex items-center gap-2">
+                              <span className="font-mono text-[12px] text-[#6E6E73]">
+                                {sub.code}
+                              </span>
+                              <span className="text-[12px] text-[#0066CC] tabular-nums">
+                                {fileCountLabel(sub.fileCount)}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                        <ChevronRight
+                          className="h-4 w-4 shrink-0 text-[#A1A1A6] transition-transform group-hover:translate-x-0.5 group-hover:text-[#0066CC]"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
         )}
       </div>
     </WorkspaceLayout>

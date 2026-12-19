@@ -11,17 +11,16 @@ import {
   Zap,
 } from 'lucide-react';
 
-// Calm monochrome metadata — zero rainbow colors (strictly Apple HIG neutral palette)
 export const BRANCH_META = {
-  CSE: { full: 'Computer Science and Engineering', icon: Laptop },
-  ECE: { full: 'Electronics and Communication Engineering', icon: Cpu },
-  EEE: { full: 'Electrical and Electronics Engineering', icon: Zap },
-  ME: { full: 'Mechanical Engineering', icon: Cog },
-  CE: { full: 'Civil Engineering', icon: Building },
-  BME: { full: 'Biomedical Engineering', icon: Activity },
-  FT: { full: 'Food Technology', icon: Utensils },
-  AGRI: { full: 'Agricultural Engineering', icon: Sprout },
-  'AI & DS': { full: 'Artificial Intelligence and Data Science', icon: Brain },
+  CSE: { full: 'Computer Science and Engineering', icon: Laptop, bg: 'bg-[#0071E3]' },
+  ECE: { full: 'Electronics and Communication Engineering', icon: Cpu, bg: 'bg-[#0E7490]' },
+  EEE: { full: 'Electrical and Electronics Engineering', icon: Zap, bg: 'bg-[#B45309]' },
+  ME: { full: 'Mechanical Engineering', icon: Cog, bg: 'bg-[#4F46E5]' },
+  CE: { full: 'Civil Engineering', icon: Building, bg: 'bg-[#B42318]' },
+  BME: { full: 'Biomedical Engineering', icon: Activity, bg: 'bg-[#7E3AF2]' },
+  FT: { full: 'Food Technology', icon: Utensils, bg: 'bg-[#15803D]' },
+  AGRI: { full: 'Agricultural Engineering', icon: Sprout, bg: 'bg-[#166534]' },
+  'AI & DS': { full: 'Artificial Intelligence and Data Science', icon: Brain, bg: 'bg-[#4338CA]' },
 };
 
 export function getBranchMeta(name, fallbackSubtitle = '') {
@@ -29,6 +28,7 @@ export function getBranchMeta(name, fallbackSubtitle = '') {
     BRANCH_META[name] || {
       full: fallbackSubtitle,
       icon: GraduationCap,
+      bg: 'bg-[#0071E3]',
     }
   );
 }
@@ -43,6 +43,26 @@ export const SEM_SUBTITLES = {
   7: 'Fourth year · Part 1',
   8: 'Fourth year · Part 2',
 };
+
+export const SEM_BADGE_COLORS = [
+  'bg-[#0055B3]',
+  'bg-[#0E7490]',
+  'bg-[#0066CC]',
+  'bg-[#1D1D1F]',
+  'bg-[#0071E3]',
+  'bg-[#0E7490]',
+  'bg-[#4F46E5]',
+  'bg-[#161617]',
+];
+
+export const SUBJECT_BADGE_COLORS = [
+  'bg-[#0071E3]',
+  'bg-[#0E7490]',
+  'bg-[#15803D]',
+  'bg-[#7E3AF2]',
+  'bg-[#B42318]',
+  'bg-[#B45309]',
+];
 
 export function formatBytes(bytes) {
   const n = Number(bytes);

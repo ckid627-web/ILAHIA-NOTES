@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { GraduationCap } from 'lucide-react';
 import { TopNav } from '../components/layout/TopNav';
 import { Footer } from '../components/layout/Footer';
 import { Input } from '../components/ui/Input';
@@ -57,15 +58,17 @@ export function RegisterPage() {
     <div className="flex min-h-screen flex-col bg-[#F5F5F7]">
       <TopNav minimal />
       <main id="main-content" className="flex flex-1 items-center justify-center px-4 py-12">
-        <div className="apple-surface w-full max-w-[380px] p-8 sm:p-9">
-          <div className="text-center">
-            <h1 className="text-[28px] font-semibold leading-[1.14] tracking-[-0.025em] text-[#1D1D1F]">
+        <div className="w-full max-w-[400px] rounded-[18px] border border-[#E5E5EA] bg-white p-8 shadow-[0_1px_2px_rgba(0,0,0,0.04)] sm:p-9">
+          <div className="flex flex-col items-center text-center">
+            <div className="flex h-10 w-10 items-center justify-center rounded-[11px] bg-[#EBF3FC] text-[#0055B3]">
+              <GraduationCap className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+            </div>
+            <h1 className="mt-5 text-[28px] font-semibold leading-[1.14] tracking-[-0.026em] text-[#1D1D1F]">
               Student Register
             </h1>
-            <p className="mt-1.5 text-[14px] text-[#6E6E73]">Create your account</p>
           </div>
 
-          <form onSubmit={handleSubmit} noValidate className="mt-7 space-y-4">
+          <form onSubmit={handleSubmit} noValidate className="mt-7 space-y-5">
             <Input
               label="Full name"
               autoComplete="name"
@@ -116,8 +119,8 @@ export function RegisterPage() {
             </Button>
           </form>
 
-          <div className="mt-7 border-t border-[#E5E5EA] pt-5 text-center text-[13px] text-[#6E6E73]">
-            <Link to="/" className="text-[#0066CC] hover:underline">
+          <div className="mt-6 border-t border-[#E5E5EA] pt-5 text-center text-[13px] text-[#6E6E73]">
+            <Link to="/" className="font-medium text-[#0066CC] hover:underline">
               Back to Sign in
             </Link>
           </div>
