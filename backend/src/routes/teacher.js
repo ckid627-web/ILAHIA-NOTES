@@ -104,7 +104,7 @@ router.get('/subjects/:subjectId/resources', async (req, res, next) => {
        INNER JOIN resource_categories c ON c.id = r.category_id
        INNER JOIN users u ON u.id = r.uploaded_by
        WHERE r.subject_id = $1
-       ORDER BY r.created_at DESC`,
+       ORDER BY m.module_number ASC NULLS LAST, r.title ASC, r.created_at DESC`,
       [subjectId]
     );
     res.json({ items: rows });
@@ -186,7 +186,7 @@ router.get('/uploads', async (req, res, next) => {
        LEFT JOIN modules m ON m.id = r.module_id
        INNER JOIN resource_categories c ON c.id = r.category_id
        WHERE r.uploaded_by = $1
-       ORDER BY r.created_at DESC`,
+       ORDER BY sub.code ASC, m.module_number ASC NULLS LAST, r.title ASC, r.created_at DESC`,
       [req.user.id]
     );
     res.json({ items: rows });

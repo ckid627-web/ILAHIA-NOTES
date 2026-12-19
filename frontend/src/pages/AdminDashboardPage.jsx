@@ -249,12 +249,16 @@ export function AdminDashboardPage() {
   const openEdit = (item) => {
     const matchedSub = subjects.find((s) => s.code === item.subjectCode);
     const matchedCat = categories.find((c) => c.name === item.categoryName);
-    setEditTarget({ ...item, resolvedSubjectId: matchedSub?.id });
+    setEditTarget({ ...item, resolvedSubjectId: item.subjectId || matchedSub?.id });
     setEditForm({
       title: item.title || '',
-      moduleId: '',
-      categoryId: matchedCat ? String(matchedCat.id) : '',
-      academicYear: '',
+      moduleId: item.moduleId ? String(item.moduleId) : '',
+      categoryId: item.categoryId
+        ? String(item.categoryId)
+        : matchedCat
+        ? String(matchedCat.id)
+        : '',
+      academicYear: item.academicYear || '',
     });
   };
 

@@ -91,7 +91,7 @@ router.get('/', async (req, res, next) => {
        INNER JOIN resource_categories c ON c.id = r.category_id
        INNER JOIN users u ON u.id = r.uploaded_by
        WHERE ${whereSql}
-       ORDER BY r.created_at DESC
+       ORDER BY m.module_number ASC NULLS LAST, r.title ASC, r.created_at DESC
        LIMIT ${limitPh} OFFSET ${offsetPh}`,
       params
     );

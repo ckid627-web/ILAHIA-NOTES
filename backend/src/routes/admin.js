@@ -307,20 +307,27 @@ router.get('/resources', async (_req, res, next) => {
     const { rows } = await pool.query(
       `SELECT
          r.id,
+         r.subject_id AS "subjectId",
+         r.module_id AS "moduleId",
+         r.category_id AS "categoryId",
          r.title,
+         r.academic_year AS "academicYear",
          r.status,
          r.original_filename AS "originalFilename",
          r.file_size_bytes AS "fileSizeBytes",
          r.created_at AS "createdAt",
          sub.code AS "subjectCode",
          sub.name AS "subjectName",
+         m.module_number AS "moduleNumber",
+         m.title AS "moduleTitle",
          c.name AS "categoryName",
          u.full_name AS "uploaderName"
        FROM resources r
        INNER JOIN subjects sub ON sub.id = r.subject_id
+       LEFT JOIN modules m ON m.id = r.module_id
        INNER JOIN resource_categories c ON c.id = r.category_id
        INNER JOIN users u ON u.id = r.uploaded_by
-       ORDER BY r.created_at DESC`
+       ORDER BY sub.code ASC, m.module_number ASC NULLS LAST, r.title ASC, r.created_at DESC`
     );
     res.json({ items: rows });
   } catch (err) {
