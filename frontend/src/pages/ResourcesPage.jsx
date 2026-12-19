@@ -99,15 +99,22 @@ export function ResourcesPage() {
   const searchQuery = searchParams.get('q') || '';
   const page = Math.max(1, Number.parseInt(searchParams.get('page') || '1', 10) || 1);
 
-  const [categories, setCategories] = useState([]);
-  const [programmes, setProgrammes] = useState([]);
-  const [semesters, setSemesters] = useState([]);
-  const [subjects, setSubjects] = useState([]);
-  const [modules, setModules] = useState([]);
+  // Instant cache hydration eliminates skeleton flashes on tab/back navigation
+  const [categories, setCategories] = useState(() => api.peekCategories()?.items || []);
+  const [programmes, setProgrammes] = useState(() => api.peekProgrammes()?.items || []);
+  const [semesters, setSemesters] = useState(
+    () => (selectedProgrammeId ? api.peekSemesters(selectedProgrammeId)?.items || [] : [])
+  );
+  const [subjects, setSubjects] = useState(
+    () => (selectedSemesterId ? api.peekSubjects(selectedSemesterId)?.items || [] : [])
+  );
+  const [modules, setModules] = useState(
+    () => (selectedSubjectId ? api.peekModules(selectedSubjectId)?.items || [] : [])
+  );
 
   const [items, setItems] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, pageSize: 12, total: 0, totalPages: 1 });
-  const [loadingInit, setLoadingInit] = useState(true);
+  const [loadingInit, setLoadingInit] = useState(() => !api.peekProgrammes()?.items);
   const [loadingStep, setLoadingStep] = useState(false);
   const [loadingFiles, setLoadingFiles] = useState(false);
   const [error, setError] = useState('');
@@ -117,16 +124,27 @@ export function ResourcesPage() {
     setDraftQuery(searchQuery);
   }, [searchQuery]);
 
-  // Load categories once to resolve the active top tab ("Notes" or "Question Papers")
+  // Parallel initial fetch (eliminates sequential categories -> programmes waterfall)
   useEffect(() => {
     let active = true;
-    api
-      .categories()
-      .then((d) => {
-        if (active) setCategories(d.items || []);
+    const cachedCats = api.peekCategories()?.items;
+    const cachedProgs = api.peekProgrammes()?.items;
+    if (cachedCats && cachedProgs) {
+      setCategories(cachedCats);
+      setProgrammes(cachedProgs);
+      setLoadingInit(false);
+    }
+    Promise.all([api.categories(), api.programmes()])
+      .then(([catData, progData]) => {
+        if (!active) return;
+        setCategories(catData.items || []);
+        setProgrammes(progData.items || []);
       })
       .catch((err) => {
         if (active) setError(err.message);
+      })
+      .finally(() => {
+        if (active) setLoadingInit(false);
       });
     return () => {
       active = false;
@@ -144,26 +162,22 @@ export function ResourcesPage() {
   const activeCategoryId = activeCategory ? String(activeCategory.id) : '';
   const activeTabLabel = tab === 'qp' ? 'Question Papers' : 'Notes';
 
-  // Load programmes with real file count scoped to active tab category
+  // Refresh category-scoped real file counts silently in background when tab changes
   useEffect(() => {
-    if (categories.length === 0) return;
+    if (!activeCategoryId) return;
     let active = true;
-    setLoadingInit(true);
+    const cached = api.peekProgrammes({ categoryId: activeCategoryId })?.items;
+    if (cached) setProgrammes(cached);
     api
-      .programmes({ categoryId: activeCategoryId || undefined })
+      .programmes({ categoryId: activeCategoryId })
       .then((d) => {
         if (active) setProgrammes(d.items || []);
       })
-      .catch((err) => {
-        if (active) setError(err.message);
-      })
-      .finally(() => {
-        if (active) setLoadingInit(false);
-      });
+      .catch(() => {});
     return () => {
       active = false;
     };
-  }, [categories.length, activeCategoryId]);
+  }, [activeCategoryId]);
 
   const schemes = useMemo(() => {
     const unique = [...new Set(programmes.map((p) => p.regulation).filter(Boolean))];
@@ -182,14 +196,20 @@ export function ResourcesPage() {
   const selectedSemester = semesters.find((s) => String(s.id) === selectedSemesterId);
   const selectedSubject = subjects.find((s) => String(s.id) === selectedSubjectId);
 
-  // Load semesters for selected branch
+  // Load semesters for selected branch (instant from cache + silent refresh)
   useEffect(() => {
     if (!selectedProgrammeId) {
       setSemesters([]);
       return;
     }
     let active = true;
-    setLoadingStep(true);
+    const cached = api.peekSemesters(selectedProgrammeId, activeCategoryId || undefined)?.items;
+    if (cached) {
+      setSemesters(cached);
+      setLoadingStep(false);
+    } else {
+      setLoadingStep(true);
+    }
     api
       .semesters(selectedProgrammeId, activeCategoryId || undefined)
       .then((d) => {
@@ -206,14 +226,20 @@ export function ResourcesPage() {
     };
   }, [selectedProgrammeId, activeCategoryId]);
 
-  // Load subjects for selected semester
+  // Load subjects for selected semester (instant from cache + silent refresh)
   useEffect(() => {
     if (!selectedSemesterId) {
       setSubjects([]);
       return;
     }
     let active = true;
-    setLoadingStep(true);
+    const cached = api.peekSubjects(selectedSemesterId, activeCategoryId || undefined)?.items;
+    if (cached) {
+      setSubjects(cached);
+      setLoadingStep(false);
+    } else {
+      setLoadingStep(true);
+    }
     api
       .subjects(selectedSemesterId, activeCategoryId || undefined)
       .then((d) => {
@@ -230,13 +256,15 @@ export function ResourcesPage() {
     };
   }, [selectedSemesterId, activeCategoryId]);
 
-  // Load modules for selected subject
+  // Load modules for selected subject (instant from cache)
   useEffect(() => {
     if (!selectedSubjectId) {
       setModules([]);
       return;
     }
     let active = true;
+    const cached = api.peekModules(selectedSubjectId)?.items;
+    if (cached) setModules(cached);
     api
       .modules(selectedSubjectId)
       .then((d) => {
@@ -258,17 +286,25 @@ export function ResourcesPage() {
       return;
     }
     let active = true;
-    setLoadingFiles(true);
+    const reqParams = {
+      q: searchQuery.trim(),
+      subjectId: selectedSubjectId || '',
+      moduleId: selectedModuleId || '',
+      categoryId: activeCategoryId || '',
+      page,
+    };
+    const cached = api.peekResources(reqParams);
+    if (cached) {
+      setItems(cached.items || []);
+      setPagination(cached.pagination || { page: 1, pageSize: 12, total: 0, totalPages: 1 });
+      setLoadingFiles(false);
+    } else {
+      setLoadingFiles(true);
+    }
     setError('');
 
     api
-      .resources({
-        q: searchQuery.trim(),
-        subjectId: selectedSubjectId || '',
-        moduleId: selectedModuleId || '',
-        categoryId: activeCategoryId || '',
-        page,
-      })
+      .resources(reqParams)
       .then((data) => {
         if (!active) return;
         setItems(data.items || []);
@@ -613,6 +649,9 @@ export function ResourcesPage() {
                     <button
                       key={prog.id}
                       type="button"
+                      onMouseEnter={() => {
+                        api.semesters(prog.id, activeCategoryId || undefined).catch(() => {});
+                      }}
                       onClick={() =>
                         updateParams({
                           scheme: prog.regulation,
@@ -664,6 +703,9 @@ export function ResourcesPage() {
                   <button
                     key={sem.id}
                     type="button"
+                    onMouseEnter={() => {
+                      api.subjects(sem.id, activeCategoryId || undefined).catch(() => {});
+                    }}
                     onClick={() => updateParams({ sem: sem.id, subject: '', module: '', page: '' })}
                     className="group flex items-center justify-between gap-4 rounded-[16px] border border-[#E5E5EA] bg-white px-5 py-4 text-left shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-all hover:border-[#0071E3] hover:shadow-[0_4px_14px_rgba(0,0,0,0.06)]"
                   >
@@ -751,6 +793,16 @@ export function ResourcesPage() {
                       <button
                         key={sub.id}
                         type="button"
+                        onMouseEnter={() => {
+                          api.modules(sub.id).catch(() => {});
+                          api
+                            .resources({
+                              subjectId: sub.id,
+                              categoryId: activeCategoryId || '',
+                              page: 1,
+                            })
+                            .catch(() => {});
+                        }}
                         onClick={() => updateParams({ subject: sub.id, module: '', page: '' })}
                         className="group flex items-center justify-between gap-4 rounded-[14px] border border-[#E5E5EA] bg-white px-4 py-3.5 text-left transition-all hover:border-[#0071E3] hover:bg-[#FAFAFC]"
                       >

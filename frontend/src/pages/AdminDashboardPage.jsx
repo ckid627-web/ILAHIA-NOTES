@@ -80,29 +80,29 @@ export function AdminDashboardPage() {
   // Delete confirm modal
   const [deleteTarget, setDeleteTarget] = useState(null);
 
+  const refreshSlice = async (keys = []) => {
+    const loaders = {
+      teachers: () => api.adminTeachers({ force: true }).then((d) => setTeachers(d.items || [])),
+      assignments: () =>
+        api.adminAssignments({ force: true }).then((d) => setAssignments(d.items || [])),
+      resources: () => api.adminResources({ force: true }).then((d) => setResources(d.items || [])),
+      colleges: () => api.colleges({ force: true }).then((d) => setColleges(d.items || [])),
+      programmes: () => api.programmes({}, { force: true }).then((d) => setProgrammes(d.items || [])),
+      semesters: () =>
+        api.semesters(undefined, undefined, { force: true }).then((d) => setSemesters(d.items || [])),
+      subjects: () =>
+        api.subjects(undefined, undefined, { force: true }).then((d) => setSubjects(d.items || [])),
+      modules: () => api.modules(undefined, { force: true }).then((d) => setModules(d.items || [])),
+      categories: () => api.categories({ force: true }).then((d) => setCategories(d.items || [])),
+    };
+    const targets = keys.length > 0 ? keys : Object.keys(loaders);
+    await Promise.all(targets.map((k) => loaders[k]()));
+  };
+
   const loadAll = async () => {
     setError('');
     try {
-      const [t, a, r, col, prog, sem, sub, mod, cat] = await Promise.all([
-        api.adminTeachers(),
-        api.adminAssignments(),
-        api.adminResources(),
-        api.colleges(),
-        api.programmes(),
-        api.semesters(),
-        api.subjects(),
-        api.modules(),
-        api.categories(),
-      ]);
-      setTeachers(t.items || []);
-      setAssignments(a.items || []);
-      setResources(r.items || []);
-      setColleges(col.items || []);
-      setProgrammes(prog.items || []);
-      setSemesters(sem.items || []);
-      setSubjects(sub.items || []);
-      setModules(mod.items || []);
-      setCategories(cat.items || []);
+      await refreshSlice();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -114,13 +114,13 @@ export function AdminDashboardPage() {
     loadAll();
   }, []);
 
-  const runAction = async (fn, successMsg) => {
+  const runAction = async (fn, successMsg, refreshKeys = []) => {
     setError('');
     setMessage('');
     try {
       await fn();
       if (successMsg) setMessage(successMsg);
-      await loadAll();
+      await refreshSlice(refreshKeys);
     } catch (err) {
       setError(err.message);
     }
@@ -163,6 +163,15 @@ export function AdminDashboardPage() {
     if (!deleteTarget) return;
     const { type, id, label } = deleteTarget;
     setDeleteTarget(null);
+    const refreshMap = {
+      college: ['colleges'],
+      programme: ['programmes'],
+      semester: ['semesters'],
+      subject: ['subjects'],
+      module: ['modules'],
+      category: ['categories'],
+      resource: ['resources'],
+    };
     await runAction(async () => {
       if (type === 'college') {
         await api.deleteCollege(id);
@@ -197,7 +206,7 @@ export function AdminDashboardPage() {
       } else if (type === 'resource') {
         await api.adminDeleteResource(id);
       }
-    }, `Deleted "${label}".`);
+    }, `Deleted "${label}".`, refreshMap[type] || []);
   };
 
   return (
@@ -276,7 +285,7 @@ export function AdminDashboardPage() {
                     runAction(async () => {
                       await api.createCategory({ name: categoryName.trim() });
                       setCategoryName('');
-                    }, 'Type added.');
+                    }, 'Type added.', ['categories']);
                   }}
                 >
                   <input
@@ -414,7 +423,7 @@ export function AdminDashboardPage() {
                     runAction(async () => {
                       await api.createCollege(collegeForm);
                       setCollegeForm({ name: '', code: '' });
-                    }, 'College added.');
+                    }, 'College added.', ['colleges']);
                   }}
                 >
                   <Input
@@ -506,7 +515,7 @@ export function AdminDashboardPage() {
                         regulation: programmeForm.regulation.trim(),
                       });
                       setProgrammeForm({ name: '', regulation: '' });
-                    }, 'Class added.');
+                    }, 'Class added.', ['programmes']);
                   }}
                 >
                   <Input
@@ -605,7 +614,7 @@ export function AdminDashboardPage() {
                         name: semesterForm.name.trim(),
                       });
                       setSemesterForm({ semesterNumber: '', name: '' });
-                    }, 'Semester added.');
+                    }, 'Semester added.', ['semesters']);
                   }}
                 >
                   <Input
@@ -690,7 +699,7 @@ export function AdminDashboardPage() {
                         name: subjectForm.name.trim(),
                       });
                       setSubjectForm({ code: '', name: '' });
-                    }, 'Subject added.');
+                    }, 'Subject added.', ['subjects']);
                   }}
                 >
                   <Input
@@ -788,7 +797,7 @@ export function AdminDashboardPage() {
                         title: moduleForm.title.trim(),
                       });
                       setModuleForm({ moduleNumber: '', title: '' });
-                    }, 'Module added.');
+                    }, 'Module added.', ['modules']);
                   }}
                 >
                   <Input
@@ -887,7 +896,8 @@ export function AdminDashboardPage() {
                                   onClick={() =>
                                     runAction(
                                       () => api.updateTeacherStatus(t.id, { status: 'active' }),
-                                      'Teacher approved.'
+                                      'Teacher approved.',
+                                      ['teachers']
                                     )
                                   }
                                 >
@@ -901,7 +911,8 @@ export function AdminDashboardPage() {
                                   onClick={() =>
                                     runAction(
                                       () => api.updateTeacherStatus(t.id, { status: 'rejected' }),
-                                      'Teacher rejected.'
+                                      'Teacher rejected.',
+                                      ['teachers', 'assignments']
                                     )
                                   }
                                 >
@@ -915,7 +926,8 @@ export function AdminDashboardPage() {
                                   onClick={() =>
                                     runAction(
                                       () => api.updateTeacherStatus(t.id, { status: 'suspended' }),
-                                      'Teacher suspended.'
+                                      'Teacher suspended.',
+                                      ['teachers', 'assignments']
                                     )
                                   }
                                 >
@@ -947,7 +959,7 @@ export function AdminDashboardPage() {
                     subjectId: Number(assignForm.subjectId),
                   });
                   setAssignForm({ teacherId: assignForm.teacherId, subjectId: '' });
-                }, 'Subject assigned.');
+                }, 'Subject assigned.', ['assignments']);
               }}
             >
               <Select
@@ -1012,7 +1024,8 @@ export function AdminDashboardPage() {
                       onClick={() =>
                         runAction(
                           () => api.removeAssignment(a.teacherId, a.subjectId),
-                          'Assignment removed.'
+                          'Assignment removed.',
+                          ['assignments']
                         )
                       }
                       className="rounded-full border border-[#FECDCA] bg-[#FEF3F2] px-3 py-1 text-[12px] font-medium text-[#B42318] hover:bg-[#FEE4E2]"

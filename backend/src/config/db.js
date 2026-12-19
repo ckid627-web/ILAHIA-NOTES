@@ -7,6 +7,10 @@ export const pool = new Pool({
   connectionString: env.db.connectionString,
   ssl: env.db.ssl || undefined,
   max: 10,
+  keepAlive: true,
+  keepAliveInitialDelayMillis: 10000,
+  idleTimeoutMillis: 60000,
+  connectionTimeoutMillis: 10000,
 });
 
 /**

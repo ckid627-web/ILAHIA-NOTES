@@ -4,6 +4,13 @@ import { requireAuth } from '../middleware/auth.js';
 
 const router = Router();
 router.use(requireAuth);
+// Allow browsers to cache read-heavy academic structure briefly for snappy navigation
+router.use((req, res, next) => {
+  if (req.method === 'GET') {
+    res.setHeader('Cache-Control', 'private, max-age=30, stale-while-revalidate=60');
+  }
+  next();
+});
 
 router.get('/colleges', async (_req, res, next) => {
   try {

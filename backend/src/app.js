@@ -1,4 +1,5 @@
 import express from 'express';
+import compression from 'compression';
 import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
@@ -17,6 +18,7 @@ if (env.trustProxy) {
   app.set('trust proxy', env.trustProxy);
 }
 
+app.use(compression());
 app.use(helmet());
 app.use(
   cors({

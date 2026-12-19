@@ -1,12 +1,36 @@
 export class ApiError extends Error {
-  constructor(message, { status, code } = {}) {
+  constructor(status, message) {
     super(message);
     this.status = status;
-    this.code = code;
+  }
+}
+
+// Lightweight in-memory SWR cache + in-flight request deduplication
+const responseCache = new Map();
+const inFlight = new Map();
+
+const STRUCTURE_TTL_MS = 60_000;
+const RESOURCES_TTL_MS = 25_000;
+
+export function getCached(path) {
+  const entry = responseCache.get(path);
+  return entry ? entry.data : null;
+}
+
+export function clearCache(prefixes = []) {
+  if (prefixes.length === 0) {
+    responseCache.clear();
+    return;
+  }
+  for (const key of responseCache.keys()) {
+    if (prefixes.some((p) => key.startsWith(p))) {
+      responseCache.delete(key);
+    }
   }
 }
 
 export async function apiRequest(path, options = {}) {
+  const method = (options.method || 'GET').toUpperCase();
   const isFormData = options.body instanceof FormData;
   let response;
 
@@ -37,7 +61,54 @@ export async function apiRequest(path, options = {}) {
     });
   }
 
+  if (method !== 'GET') {
+    if (path.startsWith('/auth')) clearCache();
+    else clearCache(['/structure', '/resources', '/teacher', '/admin']);
+  }
+
   return data;
+}
+
+async function cachedGet(path, ttlMs = STRUCTURE_TTL_MS, { force = false } = {}) {
+  const entry = responseCache.get(path);
+  const isFresh = entry && Date.now() - entry.at < ttlMs;
+
+  if (!force && isFresh) {
+    return entry.data;
+  }
+
+  // Deduplicate identical simultaneous GET requests
+  if (inFlight.has(path)) {
+    return inFlight.get(path);
+  }
+
+  const promise = apiRequest(path)
+    .then((data) => {
+      responseCache.set(path, { data, at: Date.now() });
+      return data;
+    })
+    .finally(() => {
+      inFlight.delete(path);
+    });
+
+  inFlight.set(path, promise);
+
+  // If stale cache exists, return stale immediately while refreshing in background
+  if (!force && entry) {
+    promise.catch(() => {});
+    return entry.data;
+  }
+
+  return promise;
+}
+
+function buildPath(base, params = {}) {
+  const qs = new URLSearchParams();
+  Object.entries(params).forEach(([key, val]) => {
+    if (val !== '' && val !== null && val !== undefined) qs.set(key, String(val));
+  });
+  const q = qs.toString();
+  return `${base}${q ? `?${q}` : ''}`;
 }
 
 export const api = {
@@ -49,64 +120,55 @@ export const api = {
     apiRequest('/auth/teacher-request', { method: 'POST', body: payload }),
   logout: () => apiRequest('/auth/logout', { method: 'POST' }),
 
-  // Structure (read)
-  colleges: () => apiRequest('/structure/colleges'),
-  programmes: ({ collegeId, categoryId } = {}) => {
-    const qs = new URLSearchParams();
-    if (collegeId) qs.set('collegeId', String(collegeId));
-    if (categoryId) qs.set('categoryId', String(categoryId));
-    const q = qs.toString();
-    return apiRequest(`/structure/programmes${q ? `?${q}` : ''}`);
-  },
-  semesters: (programmeId, categoryId) => {
-    const qs = new URLSearchParams();
-    if (programmeId) qs.set('programmeId', String(programmeId));
-    if (categoryId) qs.set('categoryId', String(categoryId));
-    const q = qs.toString();
-    return apiRequest(`/structure/semesters${q ? `?${q}` : ''}`);
-  },
-  subjects: (semesterId, categoryId) => {
-    const qs = new URLSearchParams();
-    if (semesterId) qs.set('semesterId', String(semesterId));
-    if (categoryId) qs.set('categoryId', String(categoryId));
-    const q = qs.toString();
-    return apiRequest(`/structure/subjects${q ? `?${q}` : ''}`);
-  },
-  modules: (subjectId) =>
-    apiRequest(`/structure/modules${subjectId ? `?subjectId=${subjectId}` : ''}`),
-  categories: () => apiRequest('/structure/categories'),
+  // Structure (read — cached + prefetchable)
+  colleges: (opts) => cachedGet('/structure/colleges', STRUCTURE_TTL_MS, opts),
+  programmes: ({ collegeId, categoryId } = {}, opts) =>
+    cachedGet(buildPath('/structure/programmes', { collegeId, categoryId }), STRUCTURE_TTL_MS, opts),
+  semesters: (programmeId, categoryId, opts) =>
+    cachedGet(buildPath('/structure/semesters', { programmeId, categoryId }), STRUCTURE_TTL_MS, opts),
+  subjects: (semesterId, categoryId, opts) =>
+    cachedGet(buildPath('/structure/subjects', { semesterId, categoryId }), STRUCTURE_TTL_MS, opts),
+  modules: (subjectId, opts) =>
+    cachedGet(buildPath('/structure/modules', { subjectId }), STRUCTURE_TTL_MS, opts),
+  categories: (opts) => cachedGet('/structure/categories', STRUCTURE_TTL_MS, opts),
+
+  // Cache peek helpers for instant zero-flash navigation
+  peekProgrammes: ({ collegeId, categoryId } = {}) =>
+    getCached(buildPath('/structure/programmes', { collegeId, categoryId })),
+  peekSemesters: (programmeId, categoryId) =>
+    getCached(buildPath('/structure/semesters', { programmeId, categoryId })),
+  peekSubjects: (semesterId, categoryId) =>
+    getCached(buildPath('/structure/subjects', { semesterId, categoryId })),
+  peekModules: (subjectId) => getCached(buildPath('/structure/modules', { subjectId })),
+  peekCategories: () => getCached('/structure/categories'),
+  peekResources: (params = {}) => getCached(buildPath('/resources', params)),
 
   // Resources
-  resources: (params = {}) => {
-    const qs = new URLSearchParams();
-    Object.entries(params).forEach(([key, val]) => {
-      if (val !== '' && val !== null && val !== undefined) qs.set(key, String(val));
-    });
-    const query = qs.toString();
-    return apiRequest(`/resources${query ? `?${query}` : ''}`);
-  },
-  resource: (id) => apiRequest(`/resources/${id}`),
+  resources: (params = {}, opts) =>
+    cachedGet(buildPath('/resources', params), RESOURCES_TTL_MS, opts),
+  resource: (id) => cachedGet(`/resources/${id}`, RESOURCES_TTL_MS),
   previewUrl: (id) => `/api/resources/${id}/preview`,
   downloadUrl: (id) => `/api/resources/${id}/download`,
 
   // Teacher (Shared Subject Control)
-  teacherSubjects: () => apiRequest('/teacher/subjects'),
-  teacherSubjectResources: (subjectId) => apiRequest(`/teacher/subjects/${subjectId}/resources`),
+  teacherSubjects: (opts) => cachedGet('/teacher/subjects', RESOURCES_TTL_MS, opts),
+  teacherSubjectResources: (subjectId, opts) =>
+    cachedGet(`/teacher/subjects/${subjectId}/resources`, RESOURCES_TTL_MS, opts),
   teacherCreateModule: (subjectId, payload) =>
     apiRequest(`/teacher/subjects/${subjectId}/modules`, { method: 'POST', body: payload }),
   teacherDeleteModule: (subjectId, moduleId) =>
     apiRequest(`/teacher/subjects/${subjectId}/modules/${moduleId}`, { method: 'DELETE' }),
-  teacherUploads: () => apiRequest('/teacher/uploads'),
+  teacherUploads: (opts) => cachedGet('/teacher/uploads', RESOURCES_TTL_MS, opts),
   uploadPdf: (formData) => apiRequest('/teacher/uploads', { method: 'POST', body: formData }),
   updateUpload: (id, payload) =>
     apiRequest(`/teacher/uploads/${id}`, { method: 'PATCH', body: payload }),
   deleteOwnUpload: (id) => apiRequest(`/teacher/uploads/${id}`, { method: 'DELETE' }),
 
   // Admin
-  adminTeachers: () => apiRequest('/admin/teachers'),
+  adminTeachers: (opts) => cachedGet('/admin/teachers', RESOURCES_TTL_MS, opts),
   updateTeacherStatus: (id, payload) =>
     apiRequest(`/admin/teachers/${id}/status`, { method: 'PATCH', body: payload }),
-  adminAssignments: () => apiRequest('/admin/assignments'),
+  adminAssignments: (opts) => cachedGet('/admin/assignments', RESOURCES_TTL_MS, opts),
   assignSubject: (payload) => apiRequest('/admin/assignments', { method: 'POST', body: payload }),
   removeAssignment: (teacherId, subjectId) =>
     apiRequest(`/admin/assignments/${teacherId}/${subjectId}`, { method: 'DELETE' }),
@@ -122,6 +184,6 @@ export const api = {
   deleteModule: (id) => apiRequest(`/admin/modules/${id}`, { method: 'DELETE' }),
   createCategory: (payload) => apiRequest('/admin/categories', { method: 'POST', body: payload }),
   deleteCategory: (id) => apiRequest(`/admin/categories/${id}`, { method: 'DELETE' }),
-  adminResources: () => apiRequest('/admin/resources'),
+  adminResources: (opts) => cachedGet('/admin/resources', RESOURCES_TTL_MS, opts),
   adminDeleteResource: (id) => apiRequest(`/admin/resources/${id}`, { method: 'DELETE' }),
 };
