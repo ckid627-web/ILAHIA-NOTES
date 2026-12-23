@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { BookOpen, Menu, X } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
+import { BrandLogo } from '../ui/BrandLogo';
 import { useAuth } from '../../context/AuthContext';
 import { RESOURCE_TABS, normalizeTabKey } from '../../utils/academicMeta';
 
@@ -37,9 +38,7 @@ export function TopNav({ minimal = false }) {
           className="inline-flex items-center gap-2 text-[14px] font-semibold tracking-[-0.018em] text-[#1D1D1F] whitespace-nowrap"
           onClick={() => setMobileOpen(false)}
         >
-          <span className="flex h-6 w-6 items-center justify-center rounded-[7px] bg-[#1D1D1F] text-white">
-            <BookOpen className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden="true" />
-          </span>
+          <BrandLogo className="h-6 w-6" />
           <span>Ilahia Notes</span>
         </Link>
 

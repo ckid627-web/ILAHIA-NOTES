@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { BookOpen } from 'lucide-react';
+import { BrandLogo } from '../components/ui/BrandLogo';
 import { TopNav } from '../components/layout/TopNav';
 import { Footer } from '../components/layout/Footer';
 import { Input } from '../components/ui/Input';
@@ -62,9 +62,7 @@ export function LoginPage() {
       <main id="main-content" className="flex flex-1 items-center justify-center px-4 py-12">
         <div className="w-full max-w-[400px] rounded-[18px] border border-[#E5E5EA] bg-white p-8 shadow-[0_1px_2px_rgba(0,0,0,0.04)] sm:p-9">
           <div className="flex flex-col items-center text-center">
-            <div className="flex h-10 w-10 items-center justify-center rounded-[11px] bg-[#1D1D1F] text-white">
-              <BookOpen className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-            </div>
+            <BrandLogo className="h-11 w-11 shadow-[0_2px_8px_rgba(0,0,0,0.12)]" />
             <h1 className="mt-5 text-[28px] font-semibold leading-[1.14] tracking-[-0.026em] text-[#1D1D1F]">
               Sign in
             </h1>
